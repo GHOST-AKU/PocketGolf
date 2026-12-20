@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.withClip
 import androidx.core.graphics.withScale
 import golf.*
 import kotlin.math.*
@@ -146,7 +147,7 @@ internal fun Bag(a:MainActivity,r:Round) {
         Pages(index,Club.entries.size,{index=it}) { i ->
             val club=Club.entries[i]
             val sample=remember(club,r,a.aim) {
-                SimulationCore.shoot(r,SwingResult(true,1.0,SimulationCore.guide(r,club)),a.aim,true,club)
+                SimulationCore.shoot(r,SwingResult(true,1.0,club.reference),a.aim,true,club)
             }
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Label(club.code+"   "+club.label,36,Primary,-1.6f,FontWeight.Bold)
@@ -158,7 +159,7 @@ internal fun Bag(a:MainActivity,r:Round) {
                 Profile(sample)
                 Label(fmt("当前瞄准   %.1f m    ·    %s",sample.distance(),sample.lie.label),16,
                     if (sample.lie.penalty) Color(0xffbe351c) else Primary,weight=FontWeight.Bold)
-                Label(fmt("按 %.0f%% 虚拟初速估算",100*SimulationCore.guide(r,club)),13,Muted)
+                Label(fmt("按 %.0f%% 虚拟初速估算",100*club.reference),13,Muted)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -185,13 +186,12 @@ internal fun Atlas(a:MainActivity,r:Round) {
                         val d=size.height*.75f
                         val base=size.height*.885f
                         val cx=size.width/2
-                        c.save()
-                        c.clipRect(0f,0f,size.width,size.height)
-                        c.translate(cx,base)
-                        val scale=d/hole.length.toFloat()
-                        c.scale(scale,scale)
-                        c.drawBitmap(art.bitmap,null,art.bounds,paint(WHITE).apply { isFilterBitmap=true })
-                        c.restore()
+                        c.withClip(0f,0f,size.width,size.height) {
+                            translate(cx,base)
+                            val scale=d/hole.length.toFloat()
+                            scale(scale,scale)
+                            drawBitmap(art.bitmap,null,art.bounds,paint(WHITE).apply { isFilterBitmap=true })
+                        }
                         c.ball(cx,base,14.dp.toPx())
                         c.drawCircle(cx,base-d,6.dp.toPx(),paint(INK))
                         c.drawLine(cx,base-d,cx,base-d-28.dp.toPx(),paint(INK,2.dp.toPx()))
@@ -213,17 +213,18 @@ internal fun Atlas(a:MainActivity,r:Round) {
     }
 }
 
-private fun advice(s:Shot):String {
+private fun advice(s:Shot, repeated:Boolean):String {
     val hit=s.swing.contact
     return when {
         s.lie.penalty -> "落点${s.lie.label}。正式击球会罚一杆，试试调整瞄准方向或选短一档的杆。"
         s.inCup -> "球速和方向都合适。记住这次轻摆的节奏。"
         s.lie==Lie.SAND -> "落进沙坑。换一支短杆，把落点留在坑前，或用高弹道越过它。"
-        hit==null -> "点按使用参考初速。手动下拉可以改变球速，对比同一支杆的不同落点。"
-        hit.miss>.075 -> "下挥偏离起始平面。保持双手一起移动，让手机下沿沿原弧线返回。"
-        abs(hit.twist)>.075 -> "握姿有转动。试着让手腕保持稳定，回到起点时屏幕仍朝自己。"
-        abs(hit.path)>.09 -> "下挥方向有偏差。减小上杆幅度，让双肩带动双手沿原路返回。"
-        s.swing.tempo<.8 -> "这次下杆比上杆用时更长。试着让转髋带动双手，连贯扫过起点。"
+        hit==null -> "点按使用球杆固定初速。手动下拉可以改变球速，对比同一支杆的不同落点。"
+        hit.miss>.075 -> "这次击球偏离甜点，部分速度损失了。试着让双手更靠近起点经过。"
+        abs(hit.twist)>.075 -> "触球时握姿有扭转，会影响出球方向。试着减少手腕的额外转动。"
+        abs(hit.path)>.09 -> "下杆切入角改变了出球方向。可以保留这条弧线，调整瞄准来补偿。"
+        s.launch.limited -> "这次已达到球杆的力度上限。想打短一点，可以缩小后摆，放缓回摆。"
+        !repeated && s.club!=Club.PUTTER && s.swing.tempo<.8 -> "这次下杆比上杆用时更长。试着让转髋带动双手，连贯扫过起点。"
         s.club==Club.PUTTER -> "保持手腕稳定，用后摆长短控制滚动距离。留意果岭下坡箭头。"
         else -> "已挥过球位。下一杆试着让胸口随双手转向目标，收杆时在前脚上站稳。"
     }
@@ -232,20 +233,23 @@ private fun advice(s:Shot):String {
 @Composable
 internal fun Review(a:MainActivity,f:Flight) {
     val s=f.shot
-    Sheet("试挥结果   /   不计杆",{a.rehearse(false)}) {
+    Sheet(if(a.series>0) "连续试挥   /   第 ${a.series} 次" else "试挥结果   /   不计杆",{a.rehearse(false)}) {
         Label(s.club.label+"   ·   "+s.lie.label,18,Accent)
         Readout(fmt("%.1f",s.distance()),"m",72)
         Profile(s)
         Spacer(Modifier.height(12.dp))
         Label(fmt("首落 %.1f m   /   滚动 %.1f m",s.carry,s.roll),16)
         Label(fmt("虚拟初速 %.1f m/s    ·    起飞 %.0f°",s.launch.speed,Math.toDegrees(s.launch.elevation)),14,Muted)
+        if (s.club!=Club.PUTTER)
+            Label(fmt("估算后旋 %.0f   ·   侧旋 %d rpm",s.launch.backspin,s.launch.sidespin.roundToInt()),14,Muted)
         s.swing.contact?.let {
             Spacer(Modifier.height(18.dp))
             Label(fmt("上杆 %.0f°    /    下杆 %.0f 毫秒",Math.toDegrees(it.arc),it.downMillis),15,Accent)
-            Label(fmt("上杆和下杆用时比  %.1f ∶ 1",s.swing.tempo),14,Muted)
+            val tempo=if (a.series>1) "" else fmt("   ·   节奏 %.1f ∶ 1",s.swing.tempo)
+            Label(fmt("触球角速度 %.2f rad/s",it.rate)+tempo,14,Muted)
         }
         Spacer(Modifier.height(20.dp))
-        Label(advice(s),18,Primary,weight=FontWeight.Bold)
+        Label(advice(s,a.series>1),18,Primary,weight=FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Action("再试一次",{a.rehearse(true)},Accent,20)
         if (!s.touch) Action("回看动作分解",a::showGrip,Primary)

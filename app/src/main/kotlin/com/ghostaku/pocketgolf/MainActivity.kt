@@ -29,8 +29,12 @@ class MainActivity : ComponentActivity() {
     var panel by mutableStateOf(Panel.MAP)
         private set
     var aim by mutableDoubleStateOf(0.0)
-    private var selection by mutableStateOf<Club?>(null)
-    val club get() = selection ?: round?.let(Club::recommend) ?: Club.CHIP
+    var club by mutableStateOf(Club.CHIP)
+        private set
+    var series by mutableIntStateOf(0)
+        private set
+    var lastPractice by mutableStateOf<Shot?>(null)
+        private set
     var practice by mutableStateOf(false)
         private set
     var review by mutableStateOf<Flight?>(null)
@@ -38,7 +42,9 @@ class MainActivity : ComponentActivity() {
     fun bag() { if (round?.stage==Stage.PLAY) panel = Panel.BAG }
     fun guide() { if (round?.stage==Stage.PLAY) panel = Panel.GUIDE }
     fun choose(value:Club) {
-        selection = value
+        val holeId=round?.id ?: return
+        club = value
+        prefs.select(holeId,value)
         hint = ""
         panel = Panel.MAP
     }
@@ -89,6 +95,9 @@ class MainActivity : ComponentActivity() {
                 if (next.stage != Stage.WALK) {
                     asked = false
                     WalkService.error.value = ""
+                }
+                if (round?.id!=next.id) {
+                    club=prefs.selected(next.id) ?: if(next.holeIndex==0) Club.CHIP else Club.DRIVER
                 }
                 round = next
                 if (panel == Panel.MAP && next.stage == Stage.WALK) ensureWalking()
@@ -150,7 +159,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val lessonKey get() = if (club==Club.PUTTER) "puttLesson4" else "swingLesson4"
+    private val lessonKey get() = if (club==Club.PUTTER) "puttLesson5" else "swingLesson5"
 
     fun action() {
         val r = round ?: return
@@ -179,7 +188,6 @@ class MainActivity : ComponentActivity() {
                             else -> it
                         }
                     }
-                    selection = null
                     aim = 0.0
                     hint = ""
                 }
@@ -227,6 +235,8 @@ class MainActivity : ComponentActivity() {
         hint = ""
         power = 0.0
         trace = emptyList()
+        series=0
+        lastPractice=null
         if (touch) {
             panel = Panel.TOUCH
             meter = Meter(phase = Phase.AIM, x = -0.9, y = 0.35)
@@ -235,7 +245,7 @@ class MainActivity : ComponentActivity() {
         panel = Panel.SENSOR
         meter = Meter()
         var tick = 0L
-        input.start(SwingDetector(club==Club.PUTTER,left)) { sample ->
+        input.start(SwingDetector(club==Club.PUTTER,left,continuous=practice)) { sample ->
             if (panel != Panel.SENSOR) return@start
             if (debug) trace = (trace + sample.rate.toFloat()).takeLast(160)
             if (sample.phase == Phase.AIM) {
@@ -245,11 +255,18 @@ class MainActivity : ComponentActivity() {
                     if (prefs.enabled("sound")) Feedback.play(this,0,ToneGenerator.TONE_PROP_PROMPT)
                 }
             }
-            if (sample.phase == Phase.ARMED && meter.phase != Phase.ARMED) Feedback.play(this)
+            if (sample.phase == Phase.ARMED && meter.phase == Phase.AIM) Feedback.play(this)
             meter = sample
             if (sample.result != null) {
-                input.stop()
                 val result = sample.result!!
+                if (practice && result.valid) {
+                    series++
+                    lastPractice=SimulationCore.shoot(r,result,aim,false,club)
+                    Feedback.play(this,22,ToneGenerator.TONE_PROP_BEEP2)
+                    return@start
+                }
+                input.stop()
+                if (practice && series>0) { endSeries(); return@start }
                 if (!result.valid) {
                     // Keep a readable reason and a direct retry at the ball. Re-arming
                     // still requires an explicit tap, even on an interrupted attempt.
@@ -257,6 +274,16 @@ class MainActivity : ComponentActivity() {
                 } else score(result)
             }
         }
+    }
+
+    fun endSeries() {
+        val r=round ?: return
+        val last=lastPractice ?: return
+        if (!practice || panel!=Panel.SENSOR) return
+        input.stop()
+        flight=Flight(r,last)
+        committed=true
+        panel=Panel.FLIGHT
     }
 
     fun moveRing(x: Double, y: Double) {
@@ -281,7 +308,7 @@ class MainActivity : ComponentActivity() {
 
     fun release(accessible: Boolean = false) {
         if (panel != Panel.TOUCH || meter.phase != Phase.ARMED) return
-        val p = if (accessible) SimulationCore.guide(round ?: return,club)
+        val p = if (accessible) club.reference
             else if (power < 0.045) return else power
         score(SwingResult(true,1.0,p))
     }
@@ -315,7 +342,6 @@ class MainActivity : ComponentActivity() {
         }
         if (round?.stage == Stage.WON) Feedback.arrive(this)
         flight = null
-        selection = null
         aim = 0.0
         panel = Panel.MAP
         ensureWalking()

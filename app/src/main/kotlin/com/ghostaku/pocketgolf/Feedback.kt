@@ -8,6 +8,13 @@ import androidx.core.content.edit
 
 class Options(context: Context) {
     private val prefs = context.getSharedPreferences("controls", Context.MODE_PRIVATE)
+    fun selected(id:Long):golf.Club? {
+        if (prefs.getLong("clubHole", -1)!=id) return null
+        return golf.Club.entries.find { it.name==prefs.getString("club",null) }
+    }
+    fun select(id:Long,club:golf.Club) {
+        prefs.edit { putLong("clubHole",id); putString("club",club.name) }
+    }
     fun enabled(key: String) = prefs.getBoolean(key, key == "sound" || key == "haptic")
     fun set(key: String, value: Boolean) { prefs.edit { putBoolean(key, value) } }
 

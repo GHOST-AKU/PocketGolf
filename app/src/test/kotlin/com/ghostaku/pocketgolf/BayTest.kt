@@ -11,13 +11,13 @@ class BayTest : CanvasTest() {
             with(ctrl.get()) {
                 waitUntil { round!=null }
                 touch=true
-                fun hit() {
+                fun hit(velocity:Double=club.reference) {
                     advance(90)
                     tap(.738f)
                     assertEquals(Panel.TOUCH,panel)
                     tap(.5f)
                     waitUntil { meter.phase==Phase.ARMED }
-                    tap(.5f)
+                    if (velocity==club.reference) tap(.5f) else { pull(velocity); release() }
                     assertEquals(Panel.FLIGHT,panel)
                     waitUntil { panel==Panel.MAP || panel==Panel.REVIEW }
                     advance(700)
@@ -51,15 +51,22 @@ class BayTest : CanvasTest() {
                     }
                     var count=0
                     while (round!!.stage!=Stage.WON && count<12) {
+                        var pace=1.0
                         when {
+                            round!!.putt() -> {
+                                choose(Club.PUTTER)
+                                aim=Math.toRadians(listOf(0.0,1.6,-.6)[i])
+                                pace=listOf(.51,.68,.70)[i]
+                            }
                             i==1 && count==0 -> aim=Math.toRadians(-12.0)
                             i==2 && count==0 -> aim=Math.toRadians(2.0)
                             i==2 && count==1 -> { choose(Club.IRON7); aim=Math.toRadians(15.0) }
+                            i!=0 -> { choose(Club.IRON9); pace=.90 }
                         }
                         advance(100)
                         if (i==1 && count==0) capture("bay-aim")
                         if (i==2 && count==1) capture("bay-layup")
-                        hit()
+                        hit(pace)
                         val after=round!!
                         if (after.stage==Stage.WALK) {
                             if (i==2 && count==1) capture("bay-route")

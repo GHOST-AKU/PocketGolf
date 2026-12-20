@@ -95,6 +95,9 @@ class HoleTest : CanvasTest() {
                 tap(.5f)
                 waitUntil { round!!.stage == Stage.PLAY }
                 advance(780)
+                assertEquals(Club.CHIP,club)
+                tap(.85f)
+                assertEquals(Club.PUTTER,club)
                 capture("07-putt")
                 tap(.738f)
                 tap(.5f)

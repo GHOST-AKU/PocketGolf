@@ -189,19 +189,24 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
         if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  第 ${r.shots+1} 杆")
     if (playing) {
         HitTarget(h*0.238f,"白球，确认周围安全并准备",a::action)
+        val suggested=Club.recommend(r)
+        val offer=suggested!=a.club && !a.practice && a.aim==0.0 && r.penalty.isEmpty()
         val message = when {
             a.hint.isNotBlank() -> a.hint
+            a.practice && !a.touch -> "点白球连续试挥  ·  不计杆"
             a.practice -> "点白球试挥  ·  不计杆"
+            offer -> "建议换${suggested.label}  ›"
             r.penalty.isNotEmpty() && a.aim==0.0 -> r.penalty+"罚 1 杆，原位重打"
             forecast?.lie?.penalty==true -> "预计${forecast.lie.label}  ·  滑动调整"
             a.aim != 0.0 -> fmt("瞄准  %+.1f°",Math.toDegrees(a.aim))
-            r.putt() -> "点白球轻推  ·  小幅后摆"
+            a.club==Club.PUTTER -> "点白球轻推  ·  小幅后摆"
             else -> "轻触白球准备"
         }
         CenterAt(h*0.35f) {
-            Label(message,19,if (forecast?.lie?.penalty==true) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
+            if (offer && a.hint.isBlank()) Label(message,19,Accent,weight=FontWeight.Bold,modifier=Modifier.clickable { a.choose(suggested) })
+            else Label(message,19,if (forecast?.lie?.penalty==true) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
             Spacer(Modifier.height(3.dp))
-            val preview = forecast?.let { fmt("参考 %.1f m · %s",it.distance(),it.lie.label) }.orEmpty()
+            val preview = forecast?.let { fmt("%.0f%% · %.1f m · %s",a.club.reference*100,it.distance(),it.lie.label) }.orEmpty()
             Label(if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
                 (if (a.touch) "触控" else "体感")+"   ·   左右滑动瞄准   ·   点球杆选杆"
                 else "${direction(r)}    /    $preview",13,Muted)
@@ -252,6 +257,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     val touch = a.panel == Panel.TOUCH
     val ink = Primary
     val title = when {
+        a.practice && !touch && a.series>0 -> fmt("%.1f m",a.lastPractice!!.distance())
         rejected -> "再试一杆"
         m.phase == Phase.STILL -> "握稳手机"
         !ready -> "对准圆环"
@@ -266,6 +272,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.305f).padding(horizontal=24.dp)) {
         Label(when {
             touch -> "触控"
+            a.practice && a.series>0 -> "第 ${a.series} 次"
             rejected -> "未计杆"
             else -> "体感"
         }+"   /   "+a.club.label+(if (a.practice) "  ·  试挥" else ""),15,if (ready) Primary else Accent,0f,FontWeight.Bold)
@@ -275,9 +282,10 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     if (touch) HitTarget(0.dp, if (ready) "触控击球" else "自动对准",a::action)
     CenterAt(h*0.29f) {
         val help = when {
+            a.practice && !touch && a.series>0 -> "继续来回挥杆，或回看上一球"
             rejected -> m.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
-            touch -> fmt("下拉松手  ·  参考 %.0f%%",SimulationCore.guide(a.round!!,a.club)*100)
+            touch -> fmt("下拉调力度  ·  点球固定 %.0f%%",a.club.reference*100)
             m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
             !ready -> "保持握姿，等到轻震"
             a.club==Club.PUTTER -> "小幅后摆，向前推过球位"
@@ -285,10 +293,11 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
         }
         Label(help,19,ink,-.4f,FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else if (ready) "连贯挥完，听击球声" else "屏幕朝自己，下沿指向球位",13,ink.copy(alpha=.77f))
+        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else if (ready) "连贯挥完，听击球声" else "握姿不限，停稳后自动记录起点",13,ink.copy(alpha=.77f))
     }
     if (!touch) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
         Row {
+            if (a.practice && a.series>0) Action("结束并回放",a::endSeries,ink,17)
             if(rejected) Action("看动作分解",a::showGrip)
             Action("改用触控",a::switchMode,ink,14)
         }
@@ -357,7 +366,7 @@ fun PocketGolf(a: MainActivity) {
     val done = current.stage == Stage.ARRIVED || current.stage == Stage.WON
     val forecast = remember(current,a.club,a.aim) {
         if (current.stage==Stage.PLAY) SimulationCore.shoot(current,
-            SwingResult(true,1.0,SimulationCore.guide(current,a.club)),a.aim,true,a.club)
+            SwingResult(true,1.0,a.club.reference),a.aim,true,a.club)
         else null
     }
     val route = remember(current.id,current.shots) { if (walk) current.route() else emptyList() }

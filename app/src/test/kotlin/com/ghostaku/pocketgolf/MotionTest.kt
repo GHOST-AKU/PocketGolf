@@ -83,8 +83,8 @@ class MotionTest : CanvasTest() {
                         repeat(4) {
                             advance(10)
                             angle += omega*0.01
-                            val pose = Q.rotation(axis*angle)
-                            send(orientation,pose.v.x.toFloat(),0f,pose.v.z.toFloat(),pose.w.toFloat())
+                            val pose = Q.rotation(V(x=PI/2))*Q.rotation(axis*angle)
+                            send(orientation,pose.v.x.toFloat(),pose.v.y.toFloat(),pose.v.z.toFloat(),pose.w.toFloat())
                             send(linear,0f,if (omega< -5) 25f else 0.1f,0f)
                             send(gyro,(axis.x*omega).toFloat(),0f,(axis.z*omega).toFloat())
                         }
@@ -97,9 +97,20 @@ class MotionTest : CanvasTest() {
                     rotate(10,if (putt) 0.30 else 0.8)
                     assertEquals(Phase.BACK,meter.phase)
                     if (!putt) capture("motion-back")
-                    if (practice) rotate(2,-7.0)
-                    else rotate(12,if (putt) -0.60 else -1.25)
-                    rotate(4,0.0)
+                    if (practice) {
+                        rotate(3,-7.0)
+                        rotate(4,7.0)
+                        rotate(4,-7.0)
+                        rotate(4,0.0)
+                        assertEquals(3,series)
+                        assertEquals(Panel.SENSOR,panel)
+                        assertEquals(0,round!!.shots)
+                        capture("free-series")
+                        endSeries()
+                    } else {
+                        rotate(12,if (putt) -.615 else -3.15)
+                        rotate(4,0.0)
+                    }
                     assertEquals(Panel.FLIGHT,panel)
                     play(16 + flight!!.shot.playbackMillis/40)
                     waitUntil { panel == if (practice) Panel.REVIEW else Panel.MAP }
@@ -139,6 +150,9 @@ class MotionTest : CanvasTest() {
                 tap(.5f)
                 waitUntil { round!!.stage == Stage.PLAY }
                 play(43)
+                assertEquals(Club.CHIP,club)
+                choose(Club.PUTTER)
+                play(12)
                 swing(true)
                 play(42)
                 assertEquals(Stage.WON,round!!.stage)
@@ -166,7 +180,7 @@ class MotionTest : CanvasTest() {
 class RetryTest : CanvasTest() {
     @Test fun retryFromGreenWithBasicSensors() {
         val app = RuntimeEnvironment.getApplication()
-        Options(app).set("swingLesson4",true)
+        Options(app).set("swingLesson5",true)
         val manager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
         val gyro = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
         val accel = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)

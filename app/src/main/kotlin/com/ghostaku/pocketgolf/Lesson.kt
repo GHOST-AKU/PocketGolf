@@ -23,14 +23,14 @@ internal fun Lesson(a:MainActivity) {
     val titles=if (putt) listOf("眼睛对着球","双肩像钟摆","摆回到起点","沿目标线送出")
         else listOf("站到球的侧面","用肩带动上杆","髋先转，手跟上","把重心送过去")
     val captions=if (putt) listOf(
-        "两脚比肩略窄，从髋部前倾。想象球在眼睛正下方，双手竖握手机，下沿指向球。",
+        "两脚比肩略窄，从髋部前倾。想象球在眼睛正下方，双手用舒服的姿势握住手机。",
         "手腕保持角度，让${lead}肩往下沉。双手随肩向${trail}后摆，推短球就少摆一点。",
         "让${trail}肩往下沉，双手一起回到身前。下半身保持安静，别用手腕去敲球。",
-        "经过球位后，手机下沿继续朝${lead}边的目标送出。保持结束姿势，再抬头看球。"
+        "经过球位后，双手继续朝${lead}边的目标送出。保持结束姿势，再抬头看球。"
     ) else listOf(
-        "${lead}肩朝目标，双脚与肩同宽，屈膝、髋后坐。双手竖握手机，屏幕朝自己，下沿指向两脚中间的球。",
-        "胸口向${trail}转，${lead}肩往下巴靠。双手随身体移到${trail}腿旁，让手机下沿沿弧线抬起，手腕别单独拧。",
-        "先把压力移到${lead}脚，髋部转向目标。让手臂跟着落下，手机下沿加速扫过刚才的起点。",
+        "${lead}肩朝目标，双脚与肩同宽，屈膝、髋后坐。手机横竖都行。双手自然握住，停在身前作为起点。",
+        "胸口向${trail}转，${lead}肩往下巴靠。双手随身体移到${trail}腿旁，让手机跟着手臂转动。",
+        "先把压力移到${lead}脚，髋部转向目标。让手臂跟着落下，加速挥过身前的起点。",
         "经过球位后继续转胸，双手送向${lead}边，${trail}脚跟自然抬起。重心落在${lead}脚，能站稳就好。"
     )
     var selected by remember { mutableIntStateOf(if(a.reduced) 0 else -1) }
@@ -83,11 +83,11 @@ internal fun Lesson(a:MainActivity) {
         }
         Box(Modifier.fillMaxWidth().heightIn(min=86.dp).padding(horizontal=8.dp,vertical=6.dp),contentAlignment=Alignment.Center) {
             Label(if(normal) (if(putt) "保持下半身不动，双肩带动握着手机的双手，从球位后方摆过起点。"
-                else "上杆时让手机下沿离开起点，下杆从身前扫过，顺势把双手送向目标。") else captions[stage],16)
+                else "上杆转肩，下杆转髋，挥过身前。上下杆可以走不同弧线。") else captions[stage],16)
         }
         if(a.reduced) Action("下一步",{selected=(stage+1)%4})
         else Action(if(normal) "慢动作分解" else "看正常速度 ▶",{ selected=if(normal) -1 else -2 },Accent)
-        Label("点上方步骤可单独练习。绿屏后按你的节奏挥杆。",13,Muted)
+        Label(if(a.practice) "绿屏后可来回挥。点结束并回放查看最后一球。" else "屏幕朝向不限。绿屏后按自己的节奏挥过起点。",13,Muted)
         Spacer(Modifier.height(12.dp))
         if (!a.canSwing) {
             Label("这台设备可以观看示范，击球请用触控。",14,Muted)
@@ -96,9 +96,9 @@ internal fun Lesson(a:MainActivity) {
         }
         Box(Modifier.fillMaxWidth(.86f).height(54.dp).background(Accent,CircleShape)
             .clickable(role=Role.Button) { a.action() },contentAlignment=Alignment.Center) {
-            Label(if(a.practice) "体感试挥  ·  不计杆" else "开始体感击球",18,Color.White,weight=FontWeight.Bold)
+            Label(if(a.practice) "连续试挥  ·  不计杆" else "开始体感击球",18,Color.White,weight=FontWeight.Bold)
         }
-        if (!a.practice) Action("先体感试挥  ·  不计杆",a::startPractice,Primary,16)
+        if (!a.practice) Action("先连续试挥  ·  不计杆",a::startPractice,Primary,16)
         Label("站稳、握牢，确认周围有空间。",13,Muted)
         Action("使用触控",{ if (a.touch) a.cancel() else a.switchMode() },Muted,14)
     }

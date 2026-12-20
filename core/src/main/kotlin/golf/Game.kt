@@ -53,7 +53,7 @@ data class Round(
     }
 }
 
-data class Launch(val speed: Double, val elevation: Double, val offset: Double, val curve: Double)
+data class Launch(val speed: Double, val elevation: Double, val offset: Double, val backspin: Double, val sidespin: Double, val limited: Boolean)
 data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
                 val touch: Boolean, val launch: Launch, val club: Club, val lie: Lie,
                 val carry: Double, val roll: Double, val swing: SwingResult) {
@@ -65,18 +65,13 @@ object SimulationCore {
     private const val DT = 1.0/120
     private const val G = 9.81
 
-    // Suggestions do not change the motion model. The accessible tap uses this
-    // fraction; a manual pull or a measured swing keeps its own speed.
-    fun guide(r: Round, club: Club): Double {
-        val d = r.distance()
-        if (club == Club.PUTTER) {
-            val slope = r.hole().downhill dot (r.hole().cup-r.pos()).unit()
-            return (sqrt(2*(Lie.GREEN.drag-G*slope)*(d+.12))/club.speed).coerceIn(.05,1.0)
-        }
-        return (sqrt(d/club.metres)/club.efficiency(r.lie())).coerceIn(.12,1.0)
-    }
+    // Regulation-sized virtual ball. 1/2 rho A / mass is in inverse metres.
+    private const val RADIUS = .021335
+    private const val AIR = .5*1.225*PI*RADIUS*RADIUS/.04593
+    private const val RPM = 2*PI/60
 
-    private fun launch(club: Club,lie: Lie,swing: SwingResult,touch: Boolean): Launch {
+    // Deliberately no Round, flag or distance in the strike model.
+    fun launch(club: Club,lie: Lie,swing: SwingResult,touch: Boolean): Launch {
         val hit = if (touch) null else requireNotNull(swing.contact)
         val gain = club.efficiency(lie)
         val mismatch = if (hit==null) 0.0 else hit.twist-hit.path
@@ -85,21 +80,39 @@ object SimulationCore {
         val heading = if (hit==null) 0.0 else
             (club.forgiveness*(.28*hit.path+.60*hit.twist)).coerceIn(-.24,.24)
         val putt = club==Club.PUTTER
-        val pace = if (hit==null) swing.power else hit.rate / (if (putt) club.speed/6.15 else 1.25)
+        val pace = when {
+            hit==null -> swing.power
+            putt -> hit.rate*6.15/club.speed
+            else -> (hit.rate/2.65).coerceAtLeast(0.0).pow(.72) *
+                (.72+.28*sqrt((hit.arc/.40).coerceIn(0.0,1.0)))
+        }
         val speed = club.speed * pace.coerceIn(0.0,1.0) * transfer * gain
-        if (putt) return Launch(speed,0.0,heading,0.0)
-        val delta = if (hit==null) 0.0 else .24*(hit.plane-.5) + .55*hit.attack
+        if (putt) return Launch(speed,0.0,heading,0.0,0.0,pace>=1.0)
+        val delta = if (hit==null) 0.0 else .12*hit.plane + .40*hit.attack.coerceIn(-.35,.35)
         val loft = (Math.toRadians(club.loft)+delta).coerceIn(.14,1.09)
-        return Launch(speed,loft,heading,(.55*mismatch*club.forgiveness).coerceIn(-.16,.16))
+        val spin = club.rpm*(speed/club.speed)*gain
+        val axis = (mismatch*club.forgiveness*1.6).coerceIn(-.65,.65)
+        return Launch(speed,loft,heading,spin*cos(axis),spin*sin(axis),pace>=1.0)
     }
 
-    fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean, club:Club=Club.recommend(r)): Shot {
+    private fun acceleration(v:V,wind:V,spin:V):V {
+        val air=v-wind
+        val speed=air.length()
+        val magnus=spin cross air
+        val ratio=RADIUS*magnus.length()/(speed*speed).coerceAtLeast(1e-8)
+        val lift=(.59*ratio).coerceAtMost(.265)
+        val drag=.205+.10*ratio.coerceAtMost(.55)
+        return (magnus.unit()*lift-air.unit()*drag)*(AIR*speed*speed)-V(z=G)
+    }
+
+    fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean, club:Club): Shot {
         require(r.stage == Stage.PLAY && swing.valid)
         val hole = r.hole()
         val target = atan2(-r.x,hole.length-r.y) + aim.coerceIn(-1.25,1.25)
         val launch = launch(club,r.lie(),swing,touch)
         val theta = target + launch.offset
         val dir = V(sin(theta),cos(theta))
+        var spin = (V(dir.y,-dir.x)*launch.backspin - V(z=launch.sidespin))*RPM
         var p = r.pos()
         val path = mutableListOf(p)
         var v = dir * (launch.speed*cos(launch.elevation)) + V(z=launch.speed*sin(launch.elevation))
@@ -114,19 +127,30 @@ object SimulationCore {
         for (i in 1..2400) {
             val prev = p
             if (!rolling) {
-                val relative = v-hole.wind
-                val side = V(v.y,-v.x) * launch.curve
-                v += (side - V(z=G) - relative*(.003*relative.length())) * DT
-                val delta = v*DT
+                // Midpoint integration of air-relative drag and spin lift.
+                val mid=v+acceleration(v,hole.wind,spin)*(.5*DT)
+                val dv=acceleration(mid,hole.wind,spin)*DT
+                val delta=mid*DT
+                spin *= exp(-DT/21.0)
                 p += delta + V(z=grade dot delta)
+                v += dv
                 if (p.z <= 0) {
                     val f = (prev.z/(prev.z-p.z).coerceAtLeast(1e-10)).coerceIn(0.0,1.0)
                     p = (prev+(p-prev)*f).copy(z=0.0)
                     if (carry==null) carry = (p-r.pos()).length()
                     val ground = hole.lie(p)
                     if (ground.penalty) { path.add(p); break }
+                    v -= dv*(1-f)
                     val perpendicular = normal*(v dot normal)
-                    v = (v-perpendicular)*ground.retention - perpendicular*ground.bounce
+                    val tangential = v-perpendicular
+                    // Contact-patch slip includes residual spin. The impulse
+                    // tends toward rolling, bounded by the normal impulse.
+                    val arm=normal*(-RADIUS)
+                    val slip=tangential+(spin cross arm)
+                    val friction=min(slip.length()/3.5,.45*(1+ground.bounce)*perpendicular.length())
+                    val impulse=slip.unit()*-friction
+                    spin=(spin+(arm cross impulse)*(2.5/(RADIUS*RADIUS)))*ground.retention
+                    v=(tangential+impulse)*ground.retention-perpendicular*ground.bounce
                     rolling = (v dot normal)<.45
                     if (rolling) v = v.copy(z=0.0)
                 }
@@ -140,7 +164,7 @@ object SimulationCore {
                 val segment = p-prev
                 roll += segment.length()
                 val u = (((hole.cup-prev) dot segment)/(segment dot segment).coerceAtLeast(1e-10)).coerceIn(0.0,1.0)
-                if ((prev+segment*u-hole.cup).length()<=.16 && v.length()<=1.25) {
+                if ((prev+segment*u-hole.cup).length()<=.054 && v.length()<=1.25) {
                     captured = true
                     path.add(hole.cup)
                     break

@@ -102,33 +102,33 @@ class SensorTest {
             rotate(40,-0.6)
             assertEquals(Phase.VALID,meter.phase)
             val green = Round(1,y=24.9)
-            val putt = SimulationCore.shoot(green,meter.result!!,0.0,false)
+            val putt = SimulationCore.shoot(green,meter.result!!,0.0,false,Club.PUTTER)
             assertTrue(putt.inCup)
             assertTrue(putt.path.all { it.z == 0.0 })
         }
     }
 
     private fun hit(rate: Double, plane: Double=0.5, twist: Double=0.0, off: Double=0.0, from: Double=0.0) =
-        SimulationCore.shoot(Round(1,y=from),Trial(plane=plane).swing(rate,twist,off),0.0,false)
+        SimulationCore.shoot(Round(1,y=from),Trial(plane=plane).swing(rate,twist,off),0.0,false,Club.CHIP)
 
     @Test fun actualImpactControlsFlightAndRoll() {
-        val normal = hit(1.25)
+        val normal = hit(3.2)
         assertTrue(normal.path.last().y in 23.0..27.0)
-        assertEquals(normal,hit(1.25))
-        assertTrue(hit(0.85).path.last().y < normal.path.last().y-5)
-        assertTrue(hit(0.95,1.0).path.maxOf { it.z } > hit(0.95,0.15).path.maxOf { it.z })
-        assertEquals(normal.launch.speed,hit(1.9).launch.speed,0.01)
-        assertEquals(normal.launch,hit(1.25,from=9.0).launch)
-        assertEquals(normal.path.last().y,hit(1.25,from=9.0).path.last().y-9.0,0.01)
+        assertEquals(normal,hit(3.2))
+        assertTrue(hit(1.25).path.last().y < normal.path.last().y-5)
+        assertTrue(hit(2.0).launch.speed>hit(1.5).launch.speed)
+        assertEquals(normal.launch.speed,hit(4.0).launch.speed,0.01)
+        assertEquals(normal.launch.speed,hit(3.2,from=9.0).launch.speed,1e-7)
+        assertEquals(normal.path.last().y,hit(3.2,from=9.0).path.last().y-9.0,0.01)
     }
     @Test fun twistingAndChangingPlaneMoveTheLanding() {
         val open = hit(1.2,twist=0.36)
         val shut = hit(1.2,twist=-0.36)
-        assertTrue(open.launch.curve * shut.launch.curve < 0.0)
+        assertTrue(open.launch.sidespin * shut.launch.sidespin < 0.0)
         assertTrue(open.path.last().x * shut.path.last().x < 0.0)
-        assertTrue(abs(open.path.last().x-shut.path.last().x) > 1.0)
+        assertTrue(abs(open.path.last().x-shut.path.last().x) > .04*open.distance())
         val cut = hit(1.2,off=0.23)
-        assertTrue(abs(cut.launch.curve)>0.02)
+        assertTrue(abs(cut.launch.sidespin)>0.02)
         assertTrue(abs(cut.launch.offset)>0.01)
     }
 

@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CourseTest {
-    private fun shot(r: Round, club: Club, aim: Double=0.0, power:Double=SimulationCore.guide(r,club)) =
+    private fun shot(r: Round, club: Club, aim: Double=0.0, power:Double=club.reference) =
         SimulationCore.shoot(r,SwingResult(true,1.0,power),Math.toRadians(aim),true,club)
 
     @Test fun compareClubsAndWind() {
@@ -70,9 +70,16 @@ class RoundTest {
                     i==1 && r.shots==0 -> Club.DRIVER to -12.0
                     i==2 && r.shots==0 -> Club.DRIVER to 2.0
                     i==2 && r.shots==1 -> Club.IRON7 to 15.0
-                    else -> Club.recommend(r) to 0.0
+                    r.putt() -> Club.PUTTER to listOf(0.0,1.6,-.6)[i]
+                    i==0 -> Club.CHIP to 0.0
+                    else -> Club.IRON9 to 0.0
                 }
-                val s = SimulationCore.shoot(r,SwingResult(true,1.0,SimulationCore.guide(r,club)),Math.toRadians(aim),true,club)
+                val power=when(club) {
+                    Club.IRON9 -> .90
+                    Club.PUTTER -> listOf(.51,.68,.70)[i]
+                    else -> 1.0
+                }
+                val s = SimulationCore.shoot(r,SwingResult(true,1.0,power),Math.toRadians(aim),true,club)
                 println("$i ${r.shots} $club $aim ${s.lie} ${s.path.last()} ${s.distance()}")
                 assertFalse(s.lie.penalty)
                 r=r.settle(s,200)

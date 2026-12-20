@@ -5,7 +5,7 @@ import org.junit.Test
 
 class GameTest {
     private fun hit(r: Round, p: Double, a: Double = 0.0) =
-        SimulationCore.shoot(r, SwingResult(true, 1.0, p), a, true)
+        SimulationCore.shoot(r, SwingResult(true, 1.0, p), a, true, if(r.putt()) Club.PUTTER else Club.CHIP)
     @Test fun teachingHole() {
         val first = Round(1)
         val shot = hit(first,1.0)
@@ -19,7 +19,7 @@ class GameTest {
         assertEquals(Stage.ARRIVED,arrived.stage)
         val green = arrived.copy(stage=Stage.PLAY)
         assertEquals(green,green.settle(shot,200))
-        val finish = green.settle(hit(green,SimulationCore.guide(green,Club.PUTTER)),300)
+        val finish = green.settle(hit(green,Club.PUTTER.reference),300)
         assertEquals(Stage.WON,finish.stage)
         assertEquals(2,finish.shots)
         assertEquals(finish,finish.applyStep(Reading("phone",1,300,1400)))
@@ -28,8 +28,8 @@ class GameTest {
         val r = Round(4, y = 24.0)
         assertFalse(hit(r,0.3).inCup)
         assertFalse(hit(r,1.0).inCup)
-        assertFalse(hit(r,SimulationCore.guide(r,Club.PUTTER),0.2).inCup)
-        assertTrue(hit(r,SimulationCore.guide(r,Club.PUTTER)).inCup)
+        assertFalse(hit(r,.55,0.2).inCup)
+        assertTrue(hit(r,.55).inCup)
         assertEquals(r, r.settle(hit(Round(5),1.0),500))
     }
 }
