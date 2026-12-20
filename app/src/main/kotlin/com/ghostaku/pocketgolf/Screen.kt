@@ -116,7 +116,7 @@ private fun Settings(a: MainActivity) {
             Action(if (a.practice) "结束试挥" else "原地试挥 · 不计杆",{ a.rehearse(!a.practice) },Primary)
             Action(if (a.touch) "改用体感" else "改用触控",a::switchMode)
             Action(if (a.left) "左手 · 切换为右手" else "右手 · 切换为左手",a::toggleHand,Primary)
-            if (!a.touch) Action("查看挥杆示范",a::showGrip,Primary)
+            Action("查看挥杆示范",a::showGrip,Primary)
         }
         key(revision) {
             for ((key,name) in listOf("sound" to "声音","haptic" to "振动","reduced" to "减弱动效")) {
@@ -131,45 +131,6 @@ private fun Settings(a: MainActivity) {
         Spacer(Modifier.height(16.dp))
         Label("站稳或坐稳，双手握牢手机\n只需舒适地小幅转动身体",14,Muted)
         Action("保存并退出",{ a.finish() },Primary)
-    }
-}
-
-@Composable
-private fun Safety(a: MainActivity) {
-    Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().verticalScroll(rememberScrollState())
-        .padding(horizontal=24.dp,vertical=42.dp),horizontalAlignment=Alignment.CenterHorizontally,
-        verticalArrangement=Arrangement.Center) {
-        Label(if (a.practice) "试挥   /   不计杆" else "体感   /   "+a.club.label,14,Accent)
-        Spacer(Modifier.height(12.dp))
-        Label(if (a.club==Club.PUTTER) "像钟摆一样轻推" else "像握一支短杆",32,weight=FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
-        val demo = if (a.reduced) null else rememberInfiniteTransition(label="swing").animateFloat(
-            initialValue=0f,targetValue=0f,animationSpec=infiniteRepeatable(keyframes {
-                durationMillis = 3300
-                0f at 350 using FastOutSlowInEasing
-                0.78f at 1350 using FastOutSlowInEasing
-                -0.65f at 1980 using FastOutSlowInEasing
-                -0.65f at 2430 using FastOutSlowInEasing
-                0f at 3200
-            }),label="arc")
-        Canvas(Modifier.fillMaxWidth().height(172.dp)) {
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.swingArc(size.width/2,size.height*0.51f,
-                    min(size.width*0.43f,size.height*0.78f),(demo?.value ?: 0.48f)*(if (a.club==Club.PUTTER) .38f else .78f),a.left)
-            }
-        }
-        Label("上杆     /     下挥过球     /     收杆",16,Primary,weight=FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
-        Label("双手竖握，屏幕朝自己，下沿朝地。\n" + if (a.club==Club.PUTTER)
-            "等到轻震，手腕保持稳定。\n双肩带动短后摆，轻推过起点。"
-            else "等到轻震，转肩带动双手沿弧线抬起。\n沿原路轻轻下挥，经过起点后自然收杆。",15,Muted)
-        Spacer(Modifier.height(18.dp))
-        Label("站稳或坐稳，确保周围空旷。\n不用甩腕或大力挥动，走路时请勿挥杆。",14,Muted)
-        Spacer(Modifier.height(20.dp))
-        Action(if (a.practice) "周围安全，开始试挥" else "周围安全，开始击球",a::action,size=19)
-        if (!a.practice) Action("周围安全，先试挥 · 不计杆",{ a.startPractice() },Primary)
-        Action("使用触控",a::switchMode,Primary)
-        Action("返回球场",a::cancel,Muted)
     }
 }
 
@@ -224,8 +185,8 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
         else -> fmt("%.1f", r.distance())
     }
     ScoreLine(h,number,if (walk) "步" else "m",
-        if (walk) "距球位" else fmt("%02d  %s",r.holeIndex+1,r.hole().name),
-        if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  ${r.lie().label}")
+        if (walk) "距球位" else fmt("%02d  %s",r.holeIndex+1,if(r.shots==0) r.hole().name else r.lie().label),
+        if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  第 ${r.shots+1} 杆")
     if (playing) {
         HitTarget(h*0.238f,"白球，确认周围安全并准备",a::action)
         val message = when {
@@ -260,7 +221,7 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
                 Spacer(Modifier.width(7.dp))
                 Label(a.club.label+"  ⌃",15,Accent,weight=FontWeight.Bold)
             }
-            Label("第 ${r.shots+1} 杆",13,Muted)
+            Action("挥杆教学",a::showGrip,Primary,14)
             Action(if (a.practice) "结束试挥" else "试挥 · 不计杆",{ a.rehearse(!a.practice) },Accent,14)
         }
     } else if (walk) {
@@ -300,7 +261,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
         m.phase == Phase.DOWN -> "挥过球位"
         m.phase != Phase.ARMED -> "顺势收杆"
         a.club==Club.PUTTER -> "轻轻推杆"
-        else -> "小幅上杆"
+        else -> "转肩上杆"
     }
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.305f).padding(horizontal=24.dp)) {
         Label(when {
@@ -320,14 +281,17 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
             m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
             !ready -> "保持握姿，等到轻震"
             a.club==Club.PUTTER -> "小幅后摆，向前推过球位"
-            else -> "小幅抬起，下挥过球，顺势收杆"
+            else -> if(a.left) "向左转肩，向右挥过球位" else "向右转肩，向左挥过球位"
         }
         Label(help,19,ink,-.4f,FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else "保持站稳或坐稳，无需用力",13,ink.copy(alpha=.77f))
+        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else if (ready) "连贯挥完，听击球声" else "屏幕朝自己，下沿指向球位",13,ink.copy(alpha=.77f))
     }
     if (!touch) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
-        Action("改用触控",a::switchMode,ink,14)
+        Row {
+            if(rejected) Action("看动作分解",a::showGrip)
+            Action("改用触控",a::switchMode,ink,14)
+        }
     }
 }
 
@@ -404,7 +368,7 @@ fun PocketGolf(a: MainActivity) {
             if (flight.shot.inCup) finalShot = flight
             val duration = if (flight.shot.touch) 1760 else flight.shot.playbackMillis
             t.animateTo(1f,tween(if (a.reduced) 80 else duration,
-                delayMillis = if (a.reduced) 0 else 260, easing=LinearEasing))
+                delayMillis = if (a.reduced || !flight.shot.touch) 0 else 260, easing=LinearEasing))
             delay(if (a.reduced) 0 else 280)
             a.landed()
         }
@@ -496,7 +460,7 @@ fun PocketGolf(a: MainActivity) {
             else -> PlayLabels(a,current,h,walk,forecast)
         }
         if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r)
-        if (mode == Panel.SAFETY) Safety(a)
+        if (mode == Panel.SAFETY) Lesson(a)
         if (mode == Panel.PAUSE) Settings(a)
         if (mode == Panel.BAG) Bag(a,r)
         if (mode == Panel.GUIDE) Atlas(a,r)

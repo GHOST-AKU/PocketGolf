@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
         hint = ""
         panel = Panel.MAP
     }
+    val canSwing get() = input.available
+
     fun startPractice() {
         if (panel!=Panel.SAFETY) return
         practice=true
@@ -148,16 +150,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val lessonKey get() = if (club==Club.PUTTER) "puttLesson4" else "swingLesson4"
+
     fun action() {
         val r = round ?: return
         when (panel) {
             Panel.PAUSE -> resumePlay()
-            Panel.SAFETY -> { prefs.set("arcSafety",true); begin() }
+            Panel.SAFETY -> {
+                if (!canSwing) { cancel(); return }
+                if (touch) {
+                    touch=false
+                    prefs.set("touch",false)
+                }
+                prefs.set(lessonKey,true)
+                begin()
+            }
             Panel.SENSOR -> if (meter.phase == Phase.REJECTED) begin()
             Panel.TOUCH -> if (meter.phase == Phase.AIM) moveRing(0.0,0.0)
                 else if (meter.phase == Phase.ARMED) release(true)
             Panel.MAP -> when (r.stage) {
-                Stage.PLAY -> if (touch || prefs.enabled("arcSafety")) begin() else panel = Panel.SAFETY
+                Stage.PLAY -> if (touch || prefs.enabled(lessonKey)) begin() else panel = Panel.SAFETY
                 Stage.WALK -> Unit
                 Stage.ARRIVED, Stage.WON -> lifecycleScope.launch {
                     store.change(r.id,r.shots) {

@@ -223,9 +223,9 @@ private fun advice(s:Shot):String {
         hit.miss>.075 -> "下挥偏离起始平面。保持双手一起移动，让手机下沿沿原弧线返回。"
         abs(hit.twist)>.075 -> "握姿有转动。试着让手腕保持稳定，回到起点时屏幕仍朝自己。"
         abs(hit.path)>.09 -> "下挥方向有偏差。减小上杆幅度，让双肩带动双手沿原路返回。"
-        s.swing.tempo<.8 -> "上杆较快。放慢抬起的过程，然后平顺下挥，不必用力。"
+        s.swing.tempo<.8 -> "这次下杆比上杆用时更长。试着让转髋带动双手，连贯扫过起点。"
         s.club==Club.PUTTER -> "保持手腕稳定，用后摆长短控制滚动距离。留意果岭下坡箭头。"
-        else -> "挥杆连贯。保持舒适节奏，用不同球杆改变距离，不需要加大力度。"
+        else -> "已挥过球位。下一杆试着让胸口随双手转向目标，收杆时在前脚上站稳。"
     }
 }
 
@@ -241,12 +241,14 @@ internal fun Review(a:MainActivity,f:Flight) {
         Label(fmt("虚拟初速 %.1f m/s    ·    起飞 %.0f°",s.launch.speed,Math.toDegrees(s.launch.elevation)),14,Muted)
         s.swing.contact?.let {
             Spacer(Modifier.height(18.dp))
-            Label(fmt("上杆 %.0f°    /    上下杆用时比 %.1f ∶ 1",Math.toDegrees(it.arc),s.swing.tempo),15,Accent)
+            Label(fmt("上杆 %.0f°    /    下杆 %.0f 毫秒",Math.toDegrees(it.arc),it.downMillis),15,Accent)
+            Label(fmt("上杆和下杆用时比  %.1f ∶ 1",s.swing.tempo),14,Muted)
         }
         Spacer(Modifier.height(20.dp))
         Label(advice(s),18,Primary,weight=FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Action("再试一次",{a.rehearse(true)},Accent,20)
+        if (!s.touch) Action("回看动作分解",a::showGrip,Primary)
         Action("换支球杆",a::bag,Primary)
         Action("回到正式击球",{a.rehearse(false)},Primary)
     }

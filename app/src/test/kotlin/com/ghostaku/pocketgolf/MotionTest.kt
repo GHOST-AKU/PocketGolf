@@ -35,7 +35,7 @@ class MotionTest : CanvasTest() {
         }
         // Exercise the upgrade as well. An old profile must not gate the first shot.
         app.getSharedPreferences("controls",0).edit()
-            .putBoolean("safe",true).putString("profile1:false","0,1,0,0.8,0.25").apply()
+            .putBoolean("arcSafety",true).putBoolean("safe",true).putString("profile1:false","0,1,0,0.8,0.25").apply()
         Robolectric.buildActivity(MainActivity::class.java).setup().use { ctrl ->
             with(ctrl.get()) {
                 waitUntil { round != null }
@@ -54,10 +54,26 @@ class MotionTest : CanvasTest() {
                 fun play(n: Int) = repeat(n) { advance(40); snap() }
                 fun swing(putt: Boolean) {
                     tap(.738f)
+                    if (practice || putt) assertEquals(Panel.SAFETY,panel)
                     if (panel==Panel.SAFETY) {
                         assertEquals(Panel.SAFETY,panel)
-                        play(80)
-                        capture("motion-intro")
+                        if (putt) {
+                            play(136)
+                            capture("lesson-putt")
+                        } else {
+                            play(40)
+                            capture("lesson-stance")
+                            play(100)
+                            capture("lesson-backswing")
+                            play(62)
+                            capture("lesson-down")
+                            play(95)
+                            capture("lesson-finish")
+                            tap(.665f)
+                            play(32)
+                            capture("motion-intro")
+                            play(39)
+                        }
                         action()
                     }
                     assertEquals(Panel.SENSOR,panel)
@@ -69,7 +85,7 @@ class MotionTest : CanvasTest() {
                             angle += omega*0.01
                             val pose = Q.rotation(axis*angle)
                             send(orientation,pose.v.x.toFloat(),0f,pose.v.z.toFloat(),pose.w.toFloat())
-                            send(linear,0f,0.1f,0f)
+                            send(linear,0f,if (omega< -5) 25f else 0.1f,0f)
                             send(gyro,(axis.x*omega).toFloat(),0f,(axis.z*omega).toFloat())
                         }
                         snap()
@@ -81,7 +97,8 @@ class MotionTest : CanvasTest() {
                     rotate(10,if (putt) 0.30 else 0.8)
                     assertEquals(Phase.BACK,meter.phase)
                     if (!putt) capture("motion-back")
-                    rotate(12,if (putt) -0.60 else -1.25)
+                    if (practice) rotate(2,-7.0)
+                    else rotate(12,if (putt) -0.60 else -1.25)
                     rotate(4,0.0)
                     assertEquals(Panel.FLIGHT,panel)
                     play(16 + flight!!.shot.playbackMillis/40)
@@ -98,7 +115,8 @@ class MotionTest : CanvasTest() {
                 play(55)
                 capture("bay-feedback")
                 assertEquals(0,round!!.shots)
-                assertNotNull(review!!.shot.swing.contact)
+                assertTrue(review!!.shot.swing.contact!!.rate>5.5)
+                assertTrue(review!!.shot.launch.speed<=Club.CHIP.speed)
                 rehearse(false)
                 play(25)
                 swing(false)
@@ -148,7 +166,7 @@ class MotionTest : CanvasTest() {
 class RetryTest : CanvasTest() {
     @Test fun retryFromGreenWithBasicSensors() {
         val app = RuntimeEnvironment.getApplication()
-        Options(app).set("arcSafety",true)
+        Options(app).set("swingLesson4",true)
         val manager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
         val gyro = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
         val accel = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)

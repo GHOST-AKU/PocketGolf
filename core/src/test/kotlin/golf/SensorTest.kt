@@ -46,7 +46,21 @@ class SensorTest {
     }
     @Test fun gapAndImpulseRejected() {
         with(Trial()) { arm(); ns += 100000000; rotate(1,0.0); assertEquals(Phase.REJECTED,meter.phase) }
-        with(Trial()) { arm(); rotate(1,6.0); assertEquals(Phase.REJECTED,meter.phase) }
+        with(Trial()) {
+            arm()
+            rotate(1,6.0)
+            rotate(1,-6.0)
+            rotate(40,0.0)
+            assertNull(meter.result)
+        }
+        with(Trial()) {
+            arm()
+            assertEquals(Phase.REJECTED,detector.feed(Sample(ns+step,q,V(),90.0)).phase)
+        }
+        with(Trial()) {
+            arm()
+            assertEquals(Phase.REJECTED,detector.feed(Sample(ns+step,q,V(),0.0,true)).phase)
+        }
     }
     @Test fun idleNeverScores() {
         with(Trial()) { rotate(800,0.5); assertNull(meter.result); assertEquals(Phase.STILL,meter.phase) }

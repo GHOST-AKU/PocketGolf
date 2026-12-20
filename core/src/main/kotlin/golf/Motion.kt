@@ -38,7 +38,7 @@ enum class Phase { STILL, AIM, ARMED, BACK, DOWN, IMPACT, FOLLOW, VALID, REJECTE
 // edge. These are properties of that model, not measured clubhead or face data.
 data class Contact(
     val rate: Double, val arc: Double, val plane: Double, val attack: Double,
-    val path: Double, val twist: Double, val miss: Double
+    val path: Double, val twist: Double, val miss: Double, val downMillis: Double
 )
 data class SwingResult(
     val valid: Boolean, val confidence: Double = 0.0, val power: Double = 0.0,
@@ -74,6 +74,10 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
     private var count = 0
     private var contact: Contact? = null
     private var reverseSince = 0L
+    private var risingSamples = 0
+    private var previousHead = shaft
+    private var previousPose = Q()
+    private var previousTime = 0L
     private var meanAxis = V()
     private data class NearBall(val ns:Long, val velocity:V, val seconds:Double)
     private val recent = ArrayDeque<NearBall>()
@@ -99,12 +103,17 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
         if (start < 0) { start = t; origin = s.orientation }
         val dt = if (count == 0) 0.01 else (t - m.ns) / 1e9
         if (dt !in 0.00001..0.080) return reject("采样中断，请重新准备")
-        if (s.clipped || s.gyro.length() > 5.5 || s.accel > 18.0)
-            return reject("动作过急，请减小幅度")
+        // An in-range peak is not a failed swing. Impact pace is capped in
+        // SimulationCore, independently of whether the arc is recognised.
+        if (s.clipped || !s.gyro.length().isFinite() || !s.orientation.w.isFinite() ||
+            !s.orientation.v.length().isFinite() || !s.accel.isFinite())
+            return reject("传感器超出量程，点球重试")
+        if (s.accel > 80.0) return reject("检测到异常冲击，握稳后重试")
         if (t - start > 22_000_000_000L) return reject("已超时，请重新准备")
         val hz = if (t == start) 0.0 else count * 1e9 / (t - start)
         count++
-        filtered += (s.gyro - bias - filtered) * (1 - exp(-2 * PI * 12 * dt))
+        val cutoff = 12.0 + 14.0*((s.gyro.length()-1.5)/4).coerceIn(0.0,1.0)
+        filtered += (s.gyro - bias - filtered) * (1 - exp(-2 * PI * cutoff * dt))
         val rate = filtered.length()
         val still = rate < 0.21 && s.accel < 1.6
         val q = origin.relative(s.orientation)
@@ -124,7 +133,7 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
             m = m.copy(phase=if (f < 0.32) Phase.STILL else Phase.AIM,
                 x=head.x*5 - hand*0.68*(1-f), y=head.z*5, progress=f)
             if (f >= 1.0) {
-                if (hz < 25) return reject("采样频率不足，请使用触控")
+                if (hz < 24.5) return reject("采样频率不足，请使用触控")
                 origin = s.orientation
                 armed = t
                 m = m.copy(phase=Phase.ARMED, x=0.0, y=0.0, progress=0.0)
@@ -132,9 +141,15 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
             return m
         }
 
-        if (back == 0L && t-armed > 12_000_000_000L) return reject("未检测到上杆，请沿弧线抬起")
+        if (back == 0L && t-armed > 12_000_000_000L) return reject("手机下沿随转肩抬起，别只平移")
         if (back != 0L && t-back > 4_000_000_000L) return reject(
-            if (m.phase == Phase.BACK) "上杆后请顺势下挥" else "请挥过起始位置")
+            if (m.phase == Phase.BACK) "已上杆，让双手挥回身前" else "从起点继续挥向目标")
+        val lastHead = previousHead
+        val lastPose = previousPose
+        val lastTime = previousTime
+        previousHead = head
+        previousPose = q
+        previousTime = t
         val radial = V(head.x,0.0,head.z)
         val arc = atan2(radial.length(),-head.y)
         // Tangential velocity of the virtual head in the address frame. Twisting the
@@ -143,6 +158,7 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
         if (m.phase == Phase.ARMED) {
             if (arc < minArc * 0.55 || velocity.length() < minSpeed) return m
             back = t
+            risingSamples = 0
             meanAxis = radial.unit()
             reverseSince = 0L
             recent.clear()
@@ -151,6 +167,7 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
             m = m.copy(phase=Phase.BACK)
         }
         if (m.phase == Phase.BACK && arc >= span) {
+            if (arc>span) risingSamples++
             span = arc
             top = t
             meanAxis += (radial.unit()-meanAxis)*(1-exp(-dt/.04))
@@ -161,19 +178,20 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
         val angle = atan2(along,-head.y)
         val visual = (angle / (if (putt) 0.19 else 0.46)).coerceIn(-1.0,1.0)
         m = m.copy(progress=visual)
-        when (m.phase) {
-            Phase.BACK -> {
-                if (span-angle >= minArc*0.25 && forward > minSpeed*0.5) {
-                    if (span < minArc) {
-                        // Ignore a small waggle at address without using up the shot.
-                        back = 0; span = 0.0
-                        m = m.copy(phase=Phase.ARMED,progress=0.0)
-                        return m
-                    }
-                    if (top-back < 45_000_000L) return reject("上杆过急，请轻柔抬起")
-                    m = m.copy(phase=Phase.DOWN)
+        if (m.phase == Phase.BACK) {
+            if (span-angle >= minArc*0.25 && forward > minSpeed*0.5) {
+                if (span < minArc || risingSamples < 2) {
+                    // Ignore a small waggle at address without using up the shot.
+                    back = 0; span = 0.0
+                    m = m.copy(phase=Phase.ARMED,progress=0.0)
+                    return m
                 }
+                m = m.copy(phase=Phase.DOWN)
             }
+        }
+        // A fast return can reverse and cross the ball in the same sensor
+        // interval. Allow both transitions on this sample.
+        when (m.phase) {
             Phase.DOWN -> {
                 if (forward < -minSpeed && angle > .4*span) {
                     if (reverseSince==0L) reverseSince=t
@@ -181,19 +199,25 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
                 } else reverseSince=0
                 while (recent.isNotEmpty() && t-recent.first().ns>=45_000_000L) recent.removeFirst()
                 if (forward>0) recent.addLast(NearBall(t,velocity,dt))
-                if (angle <= minArc*0.22 && forward > minSpeed*0.5) {
+                if (along <= 0.0 && forward > minSpeed*0.5) {
                     val side = V(-out.z,0.0,out.x)
-                    val miss = abs(head dot side)
-                    if (miss > min(0.32,0.08 + 0.38*span)) return reject("偏离球位，请沿原弧线下挥")
+                    val before = lastHead dot out
+                    val f = if (before>0) before/(before-along) else 1.0
+                    val atBall = (lastHead*(1-f)+head*f).unit()
+                    val pose = Q(lastPose.w*(1-f)+q.w*f,lastPose.v*(1-f)+q.v*f)
+                    val miss = abs(atBall dot side)
+                    if (miss > min(.48,.12+.45*span)) return reject("下杆偏离起点，双手从身前经过")
                     val path = atan2(velocity dot side,forward)
-                    if (abs(path) > 1.15) return reject("下杆方向偏离，请沿原弧线下挥")
+                    if (abs(path) > 1.25) return reject("下杆偏向一侧，沿原弧线返回")
+                    val tangent = velocity - atBall*(velocity dot atBall)
+                    impact = lastTime+((t-lastTime)*f).roundToLong()
                     contact = Contact(
                         rate=velocity.length(), arc=span, plane=atan2(abs(out.z),abs(out.x)),
-                        attack=atan2(velocity.y,hypot(velocity.x,velocity.z)),
-                        path=path, twist=2*atan2(q.v.y,q.w), miss=miss
+                        attack=atan2(tangent.y,hypot(tangent.x,tangent.z)),
+                        path=path, twist=2*atan2(pose.v.y,pose.w), miss=miss, downMillis=(impact-top)/1e6
                     )
-                    for (sample in recent) observe(sample.velocity,sample.seconds,1-(t-sample.ns)/45e6)
-                    impact = t
+                    for (sample in recent) observe(sample.velocity,sample.seconds,1-abs(impact-sample.ns)/45e6)
+                    if (weight<=1e-9) observe(velocity,dt,1.0)
                     through = angle
                     m = m.copy(phase=Phase.IMPACT)
                 }
@@ -202,17 +226,17 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
                 if (forward>0) observe(velocity,dt,1-(t-impact)/45e6)
                 through = min(through,angle)
                 m = m.copy(phase=Phase.FOLLOW)
-                if (t-impact >= 100_000_000L) {
+                if (t-impact >= 45_000_000L) {
                     val average = contactVelocity*(1.0/weight)
                     val side = V(-out.z,0.0,out.x)
                     val hit = checkNotNull(contact).copy(rate=average.length(),
                         path=atan2(average dot side,-(average dot out)))
                     if (through > -minArc*0.10) {
-                        if (t-impact > 320_000_000L) return reject("请挥过球位，再自然收杆")
+                        if (t-impact > 320_000_000L) return reject("已到球位，继续送向目标")
                         return m
                     }
-                    val tempo = (top-back).toDouble() / (impact-top)
-                    if (hz < 25 || tempo !in 0.10..10.0) return reject("节奏中断，请连贯挥杆")
+                    val tempo = (top-back).toDouble() / (impact-top).coerceAtLeast(1L)
+                    if (hz < 24.5) return reject("采样频率不足，请使用触控")
                     val confidence = (1-hit.miss*1.6).coerceIn(0.0,1.0)
                     m = m.copy(phase=Phase.VALID,result=SwingResult(true,confidence,
                         tempo=tempo,contact=hit))
