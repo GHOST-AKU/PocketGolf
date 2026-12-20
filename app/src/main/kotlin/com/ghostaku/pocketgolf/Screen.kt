@@ -26,21 +26,21 @@ import kotlinx.coroutines.*
 import java.util.Locale
 import kotlin.math.*
 
-private val Primary = Color(INK)
-private val Accent = Color(BLUE)
-private val Paper = Color(PAPER)
-private val Muted = Color(0xff455049)
-private fun fmt(pattern: String, vararg v: Any) = String.format(Locale.US,pattern,*v)
+internal val Primary = Color(INK)
+internal val Accent = Color(BLUE)
+internal val Paper = Color(PAPER)
+internal val Muted = Color(0xff455049)
+internal fun fmt(pattern: String, vararg v: Any) = String.format(Locale.US,pattern,*v)
 
 @Composable
-private fun Label(text: String, size: Int = 15, tint: Color = Primary, spacing: Float = 0f,
+internal fun Label(text: String, size: Int = 15, tint: Color = Primary, spacing: Float = 0f,
                   weight: FontWeight = FontWeight.Medium, modifier: Modifier = Modifier) {
     BasicText(text,modifier,style = TextStyle(color = tint, fontSize = size.sp, letterSpacing = spacing.sp,
         fontWeight = weight, fontFeatureSettings = "tnum", textAlign = TextAlign.Center, lineHeight = (size*1.28).sp))
 }
 
 @Composable
-private fun Action(label: String, onClick: () -> Unit, tint: Color = Accent, size: Int = 15) {
+internal fun Action(label: String, onClick: () -> Unit, tint: Color = Accent, size: Int = 15) {
     Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = 12.dp,vertical = 8.dp),contentAlignment = Alignment.Center) {
         Label(label,size,tint)
@@ -48,7 +48,7 @@ private fun Action(label: String, onClick: () -> Unit, tint: Color = Accent, siz
 }
 
 @Composable
-private fun Readout(number: String, unit: String, size: Int) {
+internal fun Readout(number: String, unit: String, size: Int) {
     Row(verticalAlignment = Alignment.Bottom) {
         Label(number,size,Primary,-size*.076f,FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
@@ -62,7 +62,7 @@ private fun Readout(number: String, unit: String, size: Int) {
 private fun BoxScope.Header(a: MainActivity) {
     Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(start=23.dp,end=18.dp,top=6.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.height(48.dp).combinedClickable(onClick = {}, onLongClick = {
+        Row(Modifier.height(48.dp).combinedClickable(onClick = { if (a.panel==Panel.MAP) a.guide() }, onLongClick = {
             if (BuildConfig.DEBUG) a.debug = !a.debug
         }),verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(25.dp)) {
@@ -75,7 +75,7 @@ private fun BoxScope.Header(a: MainActivity) {
                 }
             }
             Spacer(Modifier.width(6.dp))
-            Label("Pocket Golf",21,Primary,-1.1f,FontWeight.Bold)
+            Label(if (a.panel==Panel.MAP && a.round?.stage==Stage.PLAY) "潮汐湾  ⌄" else "Pocket Golf",21,Primary,-.8f,FontWeight.Bold)
         }
         if (a.panel != Panel.FLIGHT) {
             val close = a.panel != Panel.MAP
@@ -112,6 +112,8 @@ private fun Settings(a: MainActivity) {
         Action("继续",a::resumePlay,size=20)
         Spacer(Modifier.height(16.dp))
         if (a.round?.stage == Stage.PLAY) {
+            Action("球场导览",a::guide,Primary)
+            Action(if (a.practice) "结束试挥" else "原地试挥 · 不计杆",{ a.rehearse(!a.practice) },Primary)
             Action(if (a.touch) "改用体感" else "改用触控",a::switchMode)
             Action(if (a.left) "左手 · 切换为右手" else "右手 · 切换为左手",a::toggleHand,Primary)
             if (!a.touch) Action("查看挥杆示范",a::showGrip,Primary)
@@ -137,9 +139,9 @@ private fun Safety(a: MainActivity) {
     Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(horizontal=24.dp,vertical=42.dp),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.Center) {
-        Label("体感   /   第一杆即生效",14,Accent)
+        Label(if (a.practice) "试挥   /   不计杆" else "体感   /   "+a.club.label,14,Accent)
         Spacer(Modifier.height(12.dp))
-        Label("像握一支短杆",32,weight=FontWeight.Bold)
+        Label(if (a.club==Club.PUTTER) "像钟摆一样轻推" else "像握一支短杆",32,weight=FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         val demo = if (a.reduced) null else rememberInfiniteTransition(label="swing").animateFloat(
             initialValue=0f,targetValue=0f,animationSpec=infiniteRepeatable(keyframes {
@@ -153,16 +155,19 @@ private fun Safety(a: MainActivity) {
         Canvas(Modifier.fillMaxWidth().height(172.dp)) {
             drawIntoCanvas { canvas ->
                 canvas.nativeCanvas.swingArc(size.width/2,size.height*0.51f,
-                    min(size.width*0.43f,size.height*0.78f),demo?.value ?: 0.48f,a.left)
+                    min(size.width*0.43f,size.height*0.78f),(demo?.value ?: 0.48f)*(if (a.club==Club.PUTTER) .38f else .78f),a.left)
             }
         }
         Label("上杆     /     下挥过球     /     收杆",16,Primary,weight=FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
-        Label("双手竖握，屏幕朝自己，下沿朝地。\n稳住等到轻震，沿弧线小幅抬起，\n轻轻下挥过起点，顺势收杆。",16,Muted)
+        Label("双手竖握，屏幕朝自己，下沿朝地。\n" + if (a.club==Club.PUTTER)
+            "等到轻震，手腕保持稳定。\n双肩带动短后摆，轻推过起点。"
+            else "等到轻震，转肩带动双手沿弧线抬起。\n沿原路轻轻下挥，经过起点后自然收杆。",15,Muted)
         Spacer(Modifier.height(18.dp))
         Label("站稳或坐稳，确保周围空旷。\n不用甩腕或大力挥动，走路时请勿挥杆。",14,Muted)
         Spacer(Modifier.height(20.dp))
-        Action("周围安全，开始击球",a::action,size=19)
+        Action(if (a.practice) "周围安全，开始试挥" else "周围安全，开始击球",a::action,size=19)
+        if (!a.practice) Action("周围安全，先试挥 · 不计杆",{ a.startPractice() },Primary)
         Action("使用触控",a::switchMode,Primary)
         Action("返回球场",a::cancel,Muted)
     }
@@ -170,7 +175,7 @@ private fun Safety(a: MainActivity) {
 
 @Composable
 private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: String, subtitle: String) {
-    val size = when { h < 680.dp -> 63; h < 760.dp -> 76; else -> 88 }
+    val size = when { number.length>=5 -> 60; h < 680.dp -> 63; h < 760.dp -> 76; else -> 88 }
     val y = if (h < 720.dp) -h*0.328f else -h*0.342f
     Row(Modifier.align(Alignment.Center).offset(y=y).fillMaxWidth().padding(start=21.dp,end=24.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
@@ -187,15 +192,15 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
     val points = flight.shot.path
     val position = points[(points.lastIndex*progress.value).toInt().coerceIn(points.indices)]
     val distance = hypot(position.x-flight.from.x,position.y-flight.from.y)
-    ScoreLine(h,fmt("%.1f",distance),"m",if (flight.from.putt()) "推杆" else "挖起杆","击球距离")
+    ScoreLine(h,fmt("%.1f",distance),"m",flight.shot.club.label,"击球距离")
     CenterAt(h*0.35f) {
         Label(when {
-            progress.value >= 1f -> if (flight.shot.inCup) "进洞" else "已落定"
+            progress.value >= 1f -> if (flight.shot.inCup) "进洞" else flight.shot.lie.label
             progress.value < 0.01f -> "击球"
             position.z > 0 -> "飞行中"
             else -> "滚动中"
         },20,Primary,-.5f,FontWeight.Bold)
-        if (!flight.shot.touch) {
+        run {
             val launch = flight.shot.launch
             val angle = Math.toDegrees(launch.offset)
             val line = when {
@@ -210,32 +215,39 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
 }
 
 @Composable
-private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean) {
+private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?) {
     val error by WalkService.error.collectAsState()
     val playing = !walk && a.panel == Panel.MAP
     val number = when {
-        walk -> r.leg().remaining.toString()
-        r.shots == 0 -> "30"
+        walk -> remember(r) { r.leg().remaining.toString() }
+        r.shots == 0 || r.distance()>=100 -> r.distance().roundToInt().toString()
         else -> fmt("%.1f", r.distance())
     }
     ScoreLine(h,number,if (walk) "步" else "m",
-        when { walk -> "距球位"; r.putt() -> "果岭"; else -> "HOLE 01" },
-        if (walk) "剩余步数" else "PAR 3")
+        if (walk) "距球位" else fmt("%02d  %s",r.holeIndex+1,r.hole().name),
+        if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  ${r.lie().label}")
     if (playing) {
         HitTarget(h*0.238f,"白球，确认周围安全并准备",a::action)
         val message = when {
             a.hint.isNotBlank() -> a.hint
+            a.practice -> "点白球试挥  ·  不计杆"
+            r.penalty.isNotEmpty() && a.aim==0.0 -> r.penalty+"罚 1 杆，原位重打"
+            forecast?.lie?.penalty==true -> "预计${forecast.lie.label}  ·  滑动调整"
             a.aim != 0.0 -> fmt("瞄准  %+.1f°",Math.toDegrees(a.aim))
+            r.putt() -> "点白球轻推  ·  小幅后摆"
             else -> "轻触白球准备"
         }
-        CenterAt(h*0.356f) {
-            Label(message,20,Primary,-.5f,FontWeight.Bold)
+        CenterAt(h*0.35f) {
+            Label(message,19,if (forecast?.lie?.penalty==true) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
             Spacer(Modifier.height(3.dp))
-            Label(if (a.touch) "触控模式   ·   左右滑动瞄准" else "确认周围安全   ·   左右滑动瞄准",13,Muted)
+            val preview = forecast?.let { fmt("参考 %.1f m · %s",it.distance(),it.lie.label) }.orEmpty()
+            Label(if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
+                (if (a.touch) "触控" else "体感")+"   ·   左右滑动瞄准   ·   点球杆选杆"
+                else "${direction(r)}    /    $preview",13,Muted)
         }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth().padding(horizontal=24.dp,vertical=12.dp),
+        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth().padding(horizontal=24.dp,vertical=3.dp),
             horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.height(48.dp).clickable { a.bag() },verticalAlignment=Alignment.CenterVertically) {
                 Canvas(Modifier.size(23.dp)) {
                     drawIntoCanvas {
                         val c = it.nativeCanvas
@@ -246,14 +258,17 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean) {
                     }
                 }
                 Spacer(Modifier.width(7.dp))
-                Label(if (r.putt()) "推杆" else "挖起杆",14,Primary)
+                Label(a.club.label+"  ⌃",15,Accent,weight=FontWeight.Bold)
             }
-            Label(fmt("第  %02d  杆",r.shots+1),14)
+            Label("第 ${r.shots+1} 杆",13,Muted)
+            Action(if (a.practice) "结束试挥" else "试挥 · 不计杆",{ a.rehearse(!a.practice) },Accent,14)
         }
     } else if (walk) {
         CenterAt(h*0.35f) {
             Label(error.ifEmpty { "收起手机，安心步行" },20,Primary,-.5f,FontWeight.Bold)
-            Label(if (error.isEmpty()) "无需按现实方向行走" else "辅助移动不会增加步数",13,Muted)
+            val last = a.review?.takeIf { it.shot.roundId==r.id && it.shot.number==r.shots }?.shot
+            Label(last?.let { fmt("落在%s   ·   首落 %.1f m   ·   滚动 %.1f m",it.lie.label,it.carry,it.roll) }
+                ?: "无需按现实方向行走",13,Muted)
         }
         Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=5.dp)) {
             if (error.isNotEmpty()) Action("重试计步",a::retryWalking)
@@ -284,7 +299,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
         m.phase == Phase.BACK -> "沿弧线下挥"
         m.phase == Phase.DOWN -> "挥过球位"
         m.phase != Phase.ARMED -> "顺势收杆"
-        a.round?.putt() == true -> "轻轻推杆"
+        a.club==Club.PUTTER -> "轻轻推杆"
         else -> "小幅上杆"
     }
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.305f).padding(horizontal=24.dp)) {
@@ -292,7 +307,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
             touch -> "触控"
             rejected -> "未计杆"
             else -> "体感"
-        },15,if (ready) Primary else Accent,0f,FontWeight.Bold)
+        }+"   /   "+a.club.label+(if (a.practice) "  ·  试挥" else ""),15,if (ready) Primary else Accent,0f,FontWeight.Bold)
         Label(title,if (h < 760.dp) 38 else 44,ink,-1.8f,FontWeight.Bold)
     }
     if (rejected) HitTarget(0.dp,"重新准备",a::action)
@@ -301,11 +316,10 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
         val help = when {
             rejected -> m.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
-            touch && a.round?.putt() == true -> "轻拉至 80% 左右推杆"
-            touch -> "向下拉满圆环，松手击球"
+            touch -> fmt("下拉松手  ·  参考 %.0f%%",SimulationCore.guide(a.round!!,a.club)*100)
             m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
             !ready -> "保持握姿，等到轻震"
-            a.round?.putt() == true -> "小幅后摆，向前推过球位"
+            a.club==Club.PUTTER -> "小幅后摆，向前推过球位"
             else -> "小幅抬起，下挥过球，顺势收杆"
         }
         Label(help,19,ink,-.4f,FontWeight.Bold)
@@ -321,19 +335,31 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
 private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
     val won = r.stage == Stage.WON
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.273f).padding(horizontal=24.dp)) {
-        Label(if (won) "HOLE 01    /    PAR 3" else "已到达球位",15,Primary,0f,FontWeight.Bold)
+        Label(if (won) "0${r.holeIndex+1}  ${r.hole().name}    /    PAR ${r.hole().par}" else "已到达球位  /  ${r.lie().label}",15,Primary,0f,FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Label(if (won) "进洞！" else "停稳后击球",if (won) 68 else 44,Primary,-2f,FontWeight.Bold)
     }
-    HitTarget(0.dp,if (won) "再来一洞" else "返回球位",a::action)
+    val last = r.holeIndex==Bay.holes.lastIndex
+    val next = when {
+        !won -> "查看下一杆"
+        last -> "重新开始三洞"
+        else -> "下一洞  ·  "+Bay.holes[r.holeIndex+1].name
+    }
+    HitTarget(0.dp,next,a::action)
     CenterAt(h*0.205f) {
         if (won) {
             val seconds = ((r.finish-r.since)/1000).coerceAtLeast(0)
             Label(fmt("%d 杆     %d 步     %02d:%02d",r.shots,r.steps,seconds/60,seconds%60),23,Primary,-.6f,FontWeight.Bold)
+            val total = r.scores().sum()
+            val par = Bay.holes.take(r.holeIndex+1).sumOf { it.par }
+            Label(fmt("累计 %d 杆  (%+d)   ·   %d 步",total,total-par,r.previousSteps+r.steps),15)
+            if (last) Label("三洞完成     "+r.scores().joinToString("    /    ")+" 杆",15,weight=FontWeight.Bold)
+            if (r.penalties>0) Label("本洞含 ${r.penalties} 杆罚杆",13)
+            if (r.previousAid && !r.touched && !r.assisted) Label("此前球洞使用过辅助",13)
             if (r.assisted || r.touched) Label(listOfNotNull(if (r.touched) "触控击球" else null,
                 if (r.assisted) "辅助移动不计步" else null).joinToString("  ·  "),13,Primary)
         }
-        Action(if (won) "轻触白球再来一洞" else "轻触白球查看下一杆",a::action,Primary)
+        Action(next,a::action,Primary,18)
     }
 }
 
@@ -357,7 +383,7 @@ private fun BoxScope.Diagnostics(a: MainActivity,r: Round) {
 @Composable
 fun PocketGolf(a: MainActivity) {
     val r = a.round ?: return
-    val terrain = remember { Terrain.render() }
+    val terrain = remember(r.holeIndex) { Terrain.render(r.hole()) }
     val mode = a.panel
     val motion = mode == Panel.TOUCH || mode == Panel.SENSOR
     val flight = a.flight
@@ -365,6 +391,12 @@ fun PocketGolf(a: MainActivity) {
     var finalShot by remember(r.id) { mutableStateOf<Flight?>(null) }
     val walk = current.stage == Stage.WALK
     val done = current.stage == Stage.ARRIVED || current.stage == Stage.WON
+    val forecast = remember(current,a.club,a.aim) {
+        if (current.stage==Stage.PLAY) SimulationCore.shoot(current,
+            SwingResult(true,1.0,SimulationCore.guide(current,a.club)),a.aim,true,a.club)
+        else null
+    }
+    val route = remember(current.id,current.shots) { if (walk) current.route() else emptyList() }
     val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
     val t = remember(flight) { Animatable(0f) }
     LaunchedEffect(flight) {
@@ -381,9 +413,10 @@ fun PocketGolf(a: MainActivity) {
     val green = animateFloatAsState(if (armed) 1f else 0f,tween(if (a.reduced) 0 else 300),label="lock")
     val arrival = animateFloatAsState(if (done) 1f else 0f,tween(if (a.reduced) 0 else 530),label="arrive")
     val close = animateFloatAsState(if (current.stage == Stage.PLAY) 1f else 0f,tween(if (a.reduced) 0 else 650),label="green")
-    val progress = animateFloatAsState(if (done) 1f else current.credit.toFloat()/current.leg().required.coerceAtLeast(1),
+    val required = remember(route) { WalkLeg(route.zipWithNext { a,b -> (b-a).length() }.sum()).required }
+    val progress = animateFloatAsState(if (done) 1f else if (walk) current.credit.toFloat()/required.coerceAtLeast(1) else 0f,
         tween(if (a.reduced) 0 else 320),label="walk")
-    val pulse = if (!a.reduced && !done && mode != Panel.PAUSE && mode != Panel.SAFETY)
+    val pulse = if (!a.reduced && !done && (mode==Panel.MAP || motion))
         rememberInfiniteTransition(label="pulse").animateFloat(0f,1f,
             infiniteRepeatable(tween(2200,easing=LinearEasing)),label="halo") else remember { mutableFloatStateOf(0f) }
     BackHandler {
@@ -401,7 +434,7 @@ fun PocketGolf(a: MainActivity) {
                 onDragCancel = { a.pull(0.0) }) { change, amount ->
                 change.consume()
                 if (mode == Panel.MAP && r.stage == Stage.PLAY) {
-                    a.aim = (a.aim + amount.x/size.width*0.9).coerceIn(-0.36,0.36)
+                    a.aim = (a.aim + amount.x/size.width*0.9).coerceIn(-1.25,1.25)
                     a.hint = ""
                 } else if (mode == Panel.TOUCH) {
                     if (target == Phase.AIM) {
@@ -432,7 +465,7 @@ fun PocketGolf(a: MainActivity) {
                         c.drawCircle(w/2,height*0.324f,height*arrival.value,paint(LOCK))
                     } else if (lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,close.value,progress.value,arrival.value)
+                            flight,t.value,close.value,progress.value,arrival.value,forecast,route)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -460,10 +493,13 @@ fun PocketGolf(a: MainActivity) {
             motion -> MotionLabels(a,h)
             done -> if (arrival.value > 0.79f) Finish(a,r,h)
             flight != null -> FlightLabels(h,flight,t.asState())
-            else -> PlayLabels(a,current,h,walk)
+            else -> PlayLabels(a,current,h,walk,forecast)
         }
         if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r)
         if (mode == Panel.SAFETY) Safety(a)
         if (mode == Panel.PAUSE) Settings(a)
+        if (mode == Panel.BAG) Bag(a,r)
+        if (mode == Panel.GUIDE) Atlas(a,r)
+        if (mode == Panel.REVIEW) Review(a,a.review!!)
     }
 }

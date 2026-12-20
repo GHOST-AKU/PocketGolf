@@ -54,7 +54,7 @@ class MotionTest : CanvasTest() {
                 fun play(n: Int) = repeat(n) { advance(40); snap() }
                 fun swing(putt: Boolean) {
                     tap(.738f)
-                    if (!putt) {
+                    if (panel==Panel.SAFETY) {
                         assertEquals(Panel.SAFETY,panel)
                         play(80)
                         capture("motion-intro")
@@ -85,9 +85,22 @@ class MotionTest : CanvasTest() {
                     rotate(4,0.0)
                     assertEquals(Panel.FLIGHT,panel)
                     play(16 + flight!!.shot.playbackMillis/40)
-                    waitUntil { panel == Panel.MAP }
+                    waitUntil { panel == if (practice) Panel.REVIEW else Panel.MAP }
                 }
                 play(30)
+                tap(.965f,.16f)
+                assertEquals(Panel.BAG,panel)
+                play(44)
+                tap(.793f)
+                assertTrue(practice)
+                play(20)
+                swing(false)
+                play(55)
+                capture("bay-feedback")
+                assertEquals(0,round!!.shots)
+                assertNotNull(review!!.shot.swing.contact)
+                rehearse(false)
+                play(25)
                 swing(false)
                 assertEquals(Stage.WALK,round!!.stage)
                 assertEquals(1,round!!.shots)
@@ -113,6 +126,18 @@ class MotionTest : CanvasTest() {
                 assertEquals(Stage.WON,round!!.stage)
                 assertEquals(count,round!!.steps)
                 assertFalse(round!!.touched || round!!.assisted)
+                tap(.5f)
+                waitUntil { round?.holeIndex==1 }
+                play(39)
+                guide()
+                play(54)
+                cancel()
+                play(12)
+                repeat(30) { aim=Math.toRadians(-12.0*(it+1)/30); play(1) }
+                play(42)
+                bag()
+                play(45)
+                capture("bay-driver")
             }
         }
     }

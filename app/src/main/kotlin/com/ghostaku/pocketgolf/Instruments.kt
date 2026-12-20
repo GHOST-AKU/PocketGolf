@@ -108,8 +108,8 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,zoom: Float) 
 private fun mix(a: Float,b: Float,f: Float) = a + (b-a)*f
 
 internal fun Canvas.course(
-    bitmap: Bitmap, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
-    flight: Flight?, t: Float, close: Float, progress: Float, arrival: Float
+    terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
+    flight: Flight?, t: Float, close: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList()
 ) {
     val cx = w/2
     val base = h*0.738f
@@ -118,16 +118,32 @@ internal fun Canvas.course(
     val walk = r.stage == Stage.WALK || r.stage == Stage.ARRIVED
     val anchorX = if (walk) r.fromX else r.x
     val anchorY = if (walk) r.fromY else r.y
-    val distance = hypot(anchorX,HOLE-anchorY).toFloat().coerceAtLeast(0.01f)
-    val angle = atan2(-anchorX,HOLE-anchorY).toFloat() * close
-    val length = exp(mix(ln(range/30),ln(range/distance),close))
+    val hole = r.hole()
+    val distance = hypot(anchorX,hole.length-anchorY).toFloat().coerceAtLeast(0.05f)
+    val angle = atan2(-anchorX,hole.length-anchorY).toFloat()
     val ca = cos(angle)
     val sa = sin(angle)
-    val ox = -sa * range/length
-    val oy = HOLE.toFloat() - ca * range/length
+    // Keep a wide miss or a detour in view even after a short approach.
+    var view = distance
+    fun include(p:V) {
+        val dx=p.x-anchorX
+        val dy=p.y-anchorY
+        val across=abs(dx*ca-dy*sa).toFloat()
+        val along=(dx*sa+dy*ca).toFloat()
+        view=max(view,max(across*range/(cx-24),along))
+    }
+    if (flight!=null) {
+        val points=flight.shot.path
+        for (i in points.indices step 16) include(points[i])
+        include(points.last())
+    } else if (walk) route.forEach { include(it) }
+    else forecast?.let { include(it.path.last()) }
+    val length = range/view
+    val ox = anchorX.toFloat()
+    val oy = anchorY.toFloat()
     fun sx(x: Double, y: Double) = cx + ((x-ox)*ca-(y-oy)*sa).toFloat()*length
     fun sy(x: Double, y: Double) = base - ((x-ox)*sa+(y-oy)*ca).toFloat()*length
-    val putt = distance <= GREEN && close > 0.55f
+    val putt = hole.lie(V(anchorX,anchorY))==Lie.GREEN && close > 0.55f && view<=distance*1.25f
     drawColor(PAPER.toInt())
     // Edge-to-edge map between two sweeping cuts. The type stays on the paper.
     val cut = Path().apply {
@@ -142,9 +158,10 @@ internal fun Canvas.course(
     save()
     translate(cx,base)
     rotate(-Math.toDegrees(angle.toDouble()).toFloat())
-    scale(length/12f,length/12f)
-    translate(-195f-ox*12f,-622f+oy*12f)
-    drawBitmap(bitmap,null,RectF(-165f,-64f,555f,908f),paint(WHITE).apply { isFilterBitmap = true })
+    scale(length,length)
+    translate(-ox,oy)
+    drawColor(0xff00ac68.toInt())
+    drawBitmap(terrain.bitmap,null,terrain.bounds,smooth)
     restore()
     if (putt) {
         // Redraw the green at screen resolution, independent of the camera zoom.
@@ -162,7 +179,7 @@ internal fun Canvas.course(
         }
         val line = paint(0x8a2a7c34,1.25f)
         save()
-        rotate(-Math.toDegrees(angle.toDouble()).toFloat(),cx,h/2)
+        rotate(Math.toDegrees(atan2(hole.downhill.x,hole.downhill.y)-angle).toFloat(),cx,h/2)
         for (i in -5..5) for (j in -2..11) {
             val x = cx + 44*i
             val y = h*0.25f + 52*j + 13*(i%2) - pulse*52f
@@ -172,18 +189,32 @@ internal fun Canvas.course(
         restore()
     }
     restore()
-    val px = sx(0.0,HOLE)
-    val py = sy(0.0,HOLE)
-    if (!walk && flight == null) {
+    val px = sx(0.0,hole.length)
+    val py = sy(0.0,hole.length)
+    if (!walk && flight == null && forecast!=null) {
+        val line=Path()
+        val end=forecast.path.last()
+        val x=sx(end.x,end.y)
+        val y=sy(end.x,end.y)
+        val tint = if (forecast.lie.penalty) RED else BLUE
         save()
-        rotate(aim,cx,base)
-        drawLine(cx,base-83,cx,base-range+18,paint(0xce15251e,2f).apply {
-            pathEffect = DashPathEffect(floatArrayOf(3f,10f),pulse*13)
-            strokeCap = Paint.Cap.ROUND
+        clipPath(cut)
+        for ((i,p) in forecast.path.withIndex()) {
+            if (i==0) line.moveTo(cx,base) else line.lineTo(sx(p.x,p.y),sy(p.x,p.y))
+        }
+        drawPath(line,paint(0x85ffffff,4f))
+        drawPath(line,paint(tint,2.5f).apply {
+            pathEffect=DashPathEffect(floatArrayOf(4f,7f),-pulse*11)
+            strokeCap=Paint.Cap.ROUND
         })
+        if (hypot(x-px,y-py)>16) {
+            drawCircle(x,y,13f,paint(0x99ffffff))
+            drawCircle(x,y,12f,paint(tint,2f))
+            drawCircle(x,y,3.8f,paint(tint))
+        }
         restore()
     }
-    pin(px,py,putt,pulse)
+    if (hypot(px-cx,py-base)>52f) pin(px,py,putt,pulse)
     if (flight != null) {
         val points = flight.shot.path
         val index = (points.lastIndex*t).toInt().coerceIn(points.indices)
@@ -191,7 +222,7 @@ internal fun Canvas.course(
         for (i in 0..index) {
             val p = points[i]
             val x = sx(p.x,p.y)
-            val y = sy(p.x,p.y) - p.z.toFloat()*6f
+            val y = sy(p.x,p.y) - p.z.toFloat()*min(length*.52f,6f)
             if (i==0) trail.moveTo(x,y) else trail.lineTo(x,y)
         }
         drawPath(trail,paint(0x8bffffff,5f))
@@ -201,16 +232,29 @@ internal fun Canvas.course(
         val x = sx(p.x,p.y)
         val y = sy(p.x,p.y)
         drawOval(x-6,y-3,x+6,y+3,paint(0x98052416))
-        ball(x,y-6*z,(8+z*1.8f + 21*(1-t*7).coerceAtLeast(0f)) * if (flight.shot.inCup) ((1-t)*15).coerceIn(0f,1f) else 1f)
+        ball(x,y-min(length*.52f,6f)*z,(8+min(10f,z*1.8f) + 21*(1-t*7).coerceAtLeast(0f)) * if (flight.shot.inCup) ((1-t)*15).coerceIn(0f,1f) else 1f)
     } else if (walk) {
         val x = sx(r.x,r.y)
         val y = sy(r.x,r.y)
-        val x0 = sx(r.fromX,r.fromY)
-        val y0 = sy(r.fromX,r.fromY)
-        val ux = mix(x0,x,progress)
-        val uy = mix(y0,y,progress)
-        drawLine(x0,y0,x,y,paint(INK,2f).apply { pathEffect = DashPathEffect(floatArrayOf(5f,6f),0f) })
-        drawLine(x0,y0,ux,uy,paint(BLUE,4f))
+        val steps = route.zipWithNext { a,b -> (b-a).length() }
+        var left = steps.sum()*progress
+        var ux = cx
+        var uy = base
+        val trail = Path().apply { moveTo(cx,base) }
+        val visited = Path().apply { moveTo(cx,base) }
+        for (i in steps.indices) {
+            val next=route[i+1]
+            trail.lineTo(sx(next.x,next.y),sy(next.x,next.y))
+            if (left>0) {
+                val p=route[i]+(next-route[i])*(left/steps[i].coerceAtLeast(.0001)).coerceAtMost(1.0)
+                ux=sx(p.x,p.y)
+                uy=sy(p.x,p.y)
+                visited.lineTo(ux,uy)
+                left-=steps[i]
+            }
+        }
+        drawPath(trail,paint(INK,2f).apply { pathEffect=DashPathEffect(floatArrayOf(5f,6f),0f) })
+        drawPath(visited,paint(BLUE,4f))
         drawCircle(x,y,18f,paint(0xbeffffff,1f))
         ball(x,y,10f)
         drawCircle(ux,uy,14f+24*pulse,paint(BLUE).apply { alpha = ((1-pulse)*110).toInt() })

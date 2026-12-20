@@ -19,7 +19,7 @@ class GameTest {
         assertEquals(Stage.ARRIVED,arrived.stage)
         val green = arrived.copy(stage=Stage.PLAY)
         assertEquals(green,green.settle(shot,200))
-        val finish = green.settle(hit(green,0.8),300)
+        val finish = green.settle(hit(green,SimulationCore.guide(green,Club.PUTTER)),300)
         assertEquals(Stage.WON,finish.stage)
         assertEquals(2,finish.shots)
         assertEquals(finish,finish.applyStep(Reading("phone",1,300,1400)))
@@ -28,8 +28,8 @@ class GameTest {
         val r = Round(4, y = 24.0)
         assertFalse(hit(r,0.3).inCup)
         assertFalse(hit(r,1.0).inCup)
-        assertFalse(hit(r,0.8,0.2).inCup)
-        assertTrue(hit(r,0.8).inCup)
+        assertFalse(hit(r,SimulationCore.guide(r,Club.PUTTER),0.2).inCup)
+        assertTrue(hit(r,SimulationCore.guide(r,Club.PUTTER)).inCup)
         assertEquals(r, r.settle(hit(Round(5),1.0),500))
     }
 }

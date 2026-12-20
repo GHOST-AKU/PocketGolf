@@ -15,7 +15,7 @@ import golf.*
 import kotlinx.coroutines.*
 import kotlin.math.hypot
 
-enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE }
+enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW }
 data class Flight(val from: Round, val shot: Shot)
 
 class MainActivity : ComponentActivity() {
@@ -29,6 +29,29 @@ class MainActivity : ComponentActivity() {
     var panel by mutableStateOf(Panel.MAP)
         private set
     var aim by mutableDoubleStateOf(0.0)
+    private var selection by mutableStateOf<Club?>(null)
+    val club get() = selection ?: round?.let(Club::recommend) ?: Club.CHIP
+    var practice by mutableStateOf(false)
+        private set
+    var review by mutableStateOf<Flight?>(null)
+        private set
+    fun bag() { if (round?.stage==Stage.PLAY) panel = Panel.BAG }
+    fun guide() { if (round?.stage==Stage.PLAY) panel = Panel.GUIDE }
+    fun choose(value:Club) {
+        selection = value
+        hint = ""
+        panel = Panel.MAP
+    }
+    fun startPractice() {
+        if (panel!=Panel.SAFETY) return
+        practice=true
+        action()
+    }
+    fun rehearse(on: Boolean) {
+        practice = on
+        hint = ""
+        panel = Panel.MAP
+    }
     var meter by mutableStateOf(Meter())
         private set
     var flight by mutableStateOf<Flight?>(null)
@@ -140,10 +163,11 @@ class MainActivity : ComponentActivity() {
                     store.change(r.id,r.shots) {
                         when (it.stage) {
                             Stage.ARRIVED -> it.copy(stage = Stage.PLAY)
-                            Stage.WON -> Round(System.currentTimeMillis())
+                            Stage.WON -> it.next(maxOf(System.currentTimeMillis(),it.id+1))
                             else -> it
                         }
                     }
+                    selection = null
                     aim = 0.0
                     hint = ""
                 }
@@ -199,7 +223,7 @@ class MainActivity : ComponentActivity() {
         panel = Panel.SENSOR
         meter = Meter()
         var tick = 0L
-        input.start(SwingDetector(r.putt(),left)) { sample ->
+        input.start(SwingDetector(club==Club.PUTTER,left)) { sample ->
             if (panel != Panel.SENSOR) return@start
             if (debug) trace = (trace + sample.rate.toFloat()).takeLast(160)
             if (sample.phase == Phase.AIM) {
@@ -234,7 +258,7 @@ class MainActivity : ComponentActivity() {
             meter = Meter(Phase.ARMED)
             Feedback.play(this@MainActivity)
             delay(12000)
-            cancel()
+            this@MainActivity.cancel()
             hint = "已超时，请重新准备"
         }
     }
@@ -245,13 +269,8 @@ class MainActivity : ComponentActivity() {
 
     fun release(accessible: Boolean = false) {
         if (panel != Panel.TOUCH || meter.phase != Phase.ARMED) return
-        val putt = round?.putt() == true
-        val p = when {
-            accessible -> if (putt) 0.8 else 1.0
-            power < 0.08 -> return
-            putt && power in 0.71..0.89 -> 0.8
-            else -> power
-        }
+        val p = if (accessible) SimulationCore.guide(round ?: return,club)
+            else if (power < 0.045) return else power
         score(SwingResult(true,1.0,p))
     }
 
@@ -259,10 +278,14 @@ class MainActivity : ComponentActivity() {
         val r = round ?: return
         if (panel != Panel.TOUCH && panel != Panel.SENSOR) return
         timer?.cancel()
-        val shot = SimulationCore.shoot(r,swing,aim,touch)
+        val shot = SimulationCore.shoot(r,swing,aim,touch,club)
         Feedback.play(this, 42, ToneGenerator.TONE_PROP_BEEP2)
         flight = Flight(r,shot)
         panel = Panel.FLIGHT
+        if (practice) {
+            committed = true
+            return
+        }
         committed = false
         lifecycleScope.launch {
             round = store.change(r.id,r.shots) { it.settle(shot,System.currentTimeMillis()) }
@@ -272,8 +295,15 @@ class MainActivity : ComponentActivity() {
 
     suspend fun landed() {
         while (!committed) delay(16)
+        review = flight
+        if (practice) {
+            flight = null
+            panel = Panel.REVIEW
+            return
+        }
         if (round?.stage == Stage.WON) Feedback.arrive(this)
         flight = null
+        selection = null
         aim = 0.0
         panel = Panel.MAP
         ensureWalking()

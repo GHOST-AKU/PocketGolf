@@ -45,11 +45,11 @@ abstract class CanvasTest {
         f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
         assertTrue("Blank frame $name",f.length()>10000)
     }
-    protected fun MainActivity.tap(y: Float) {
+    protected fun MainActivity.tap(y: Float, x: Float = .5f) {
         val v = content()
         val now = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val e = MotionEvent.obtain(now,now,action,v.width/2f,v.height*y,0)
+            val e = MotionEvent.obtain(now,now,action,v.width*x,v.height*y,0)
             v.dispatchTouchEvent(e)
             e.recycle()
         }

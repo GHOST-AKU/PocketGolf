@@ -73,6 +73,20 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
     private var through = 0.0
     private var count = 0
     private var contact: Contact? = null
+    private var reverseSince = 0L
+    private var meanAxis = V()
+    private data class NearBall(val ns:Long, val velocity:V, val seconds:Double)
+    private val recent = ArrayDeque<NearBall>()
+    private var contactVelocity = V()
+    private var weight = 0.0
+
+    // A time-weighted window around the first crossing suppresses single-frame
+    // spikes. Keep direction as a vector until averaging (no angle wrap).
+    private fun observe(velocity: V, dt: Double, proximity: Double) {
+        val w = dt * proximity.coerceIn(0.0,1.0)
+        contactVelocity += velocity*w
+        weight += w
+    }
 
     private fun reject(reason: String): Meter {
         m = m.copy(phase = Phase.REJECTED, result = SwingResult(false, errorReason = reason))
@@ -129,12 +143,18 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
         if (m.phase == Phase.ARMED) {
             if (arc < minArc * 0.55 || velocity.length() < minSpeed) return m
             back = t
+            meanAxis = radial.unit()
+            reverseSince = 0L
+            recent.clear()
+            weight = 0.0
+            contactVelocity = V()
             m = m.copy(phase=Phase.BACK)
         }
         if (m.phase == Phase.BACK && arc >= span) {
             span = arc
             top = t
-            out = radial.unit()
+            meanAxis += (radial.unit()-meanAxis)*(1-exp(-dt/.04))
+            out = meanAxis.unit()
         }
         val along = head dot out
         val forward = -(velocity dot out)
@@ -155,7 +175,12 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
                 }
             }
             Phase.DOWN -> {
-                if (forward < -minSpeed && angle > 0.4*span) return reject("请连续下挥，避免反复晃动")
+                if (forward < -minSpeed && angle > .4*span) {
+                    if (reverseSince==0L) reverseSince=t
+                    if (t-reverseSince>60_000_000L) return reject("请连续下挥，避免反复晃动")
+                } else reverseSince=0
+                while (recent.isNotEmpty() && t-recent.first().ns>=45_000_000L) recent.removeFirst()
+                if (forward>0) recent.addLast(NearBall(t,velocity,dt))
                 if (angle <= minArc*0.22 && forward > minSpeed*0.5) {
                     val side = V(-out.z,0.0,out.x)
                     val miss = abs(head dot side)
@@ -167,16 +192,21 @@ class SwingDetector(private val putt: Boolean, private val left: Boolean) {
                         attack=atan2(velocity.y,hypot(velocity.x,velocity.z)),
                         path=path, twist=2*atan2(q.v.y,q.w), miss=miss
                     )
+                    for (sample in recent) observe(sample.velocity,sample.seconds,1-(t-sample.ns)/45e6)
                     impact = t
                     through = angle
                     m = m.copy(phase=Phase.IMPACT)
                 }
             }
             Phase.IMPACT, Phase.FOLLOW -> {
+                if (forward>0) observe(velocity,dt,1-(t-impact)/45e6)
                 through = min(through,angle)
                 m = m.copy(phase=Phase.FOLLOW)
                 if (t-impact >= 100_000_000L) {
-                    val hit = checkNotNull(contact)
+                    val average = contactVelocity*(1.0/weight)
+                    val side = V(-out.z,0.0,out.x)
+                    val hit = checkNotNull(contact).copy(rate=average.length(),
+                        path=atan2(average dot side,-(average dot out)))
                     if (through > -minArc*0.10) {
                         if (t-impact > 320_000_000L) return reject("请挥过球位，再自然收杆")
                         return m
