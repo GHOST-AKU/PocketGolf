@@ -114,7 +114,7 @@ private fun Settings(a: MainActivity) {
         if (a.round?.stage == Stage.PLAY) {
             Action(if (a.touch) "改用体感" else "改用触控",a::switchMode)
             Action(if (a.left) "左手 · 切换为右手" else "右手 · 切换为左手",a::toggleHand,Primary)
-            Action("重新校准",a::resetProfile,Primary)
+            if (!a.touch) Action("查看挥杆示范",a::showGrip,Primary)
         }
         key(revision) {
             for ((key,name) in listOf("sound" to "声音","haptic" to "振动","reduced" to "减弱动效")) {
@@ -137,13 +137,32 @@ private fun Safety(a: MainActivity) {
     Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding().verticalScroll(rememberScrollState())
         .padding(horizontal=24.dp,vertical=42.dp),horizontalAlignment=Alignment.CenterHorizontally,
         verticalArrangement=Arrangement.Center) {
-        Label("首次校准   /   3 次示范",14,Accent)
+        Label("体感   /   第一杆即生效",14,Accent)
+        Spacer(Modifier.height(12.dp))
+        Label("像握一支短杆",32,weight=FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        val demo = if (a.reduced) null else rememberInfiniteTransition(label="swing").animateFloat(
+            initialValue=0f,targetValue=0f,animationSpec=infiniteRepeatable(keyframes {
+                durationMillis = 3300
+                0f at 350 using FastOutSlowInEasing
+                0.78f at 1350 using FastOutSlowInEasing
+                -0.65f at 1980 using FastOutSlowInEasing
+                -0.65f at 2430 using FastOutSlowInEasing
+                0f at 3200
+            }),label="arc")
+        Canvas(Modifier.fillMaxWidth().height(172.dp)) {
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.swingArc(size.width/2,size.height*0.51f,
+                    min(size.width*0.43f,size.height*0.78f),demo?.value ?: 0.48f,a.left)
+            }
+        }
+        Label("上杆     /     下挥过球     /     收杆",16,Primary,weight=FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Label("双手竖握，屏幕朝自己，下沿朝地。\n稳住等到轻震，沿弧线小幅抬起，\n轻轻下挥过起点，顺势收杆。",16,Muted)
+        Spacer(Modifier.height(18.dp))
+        Label("站稳或坐稳，确保周围空旷。\n不用甩腕或大力挥动，走路时请勿挥杆。",14,Muted)
         Spacer(Modifier.height(20.dp))
-        Label("小幅转动就好",32,weight=FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
-        Label("站稳或坐稳，双手握牢。\n确认身边没有人、宠物和家具。\n\n对准后等到轻震，向惯用手一侧\n轻转身体再转回，不用大力挥手机。\n\n走路、开车或在楼梯上请勿操作。\n感到不适时立即停止。",16,Muted)
-        Spacer(Modifier.height(28.dp))
-        Action("周围安全，开始校准",a::action,size=19)
+        Action("周围安全，开始击球",a::action,size=19)
         Action("使用触控",a::switchMode,Primary)
         Action("返回球场",a::cancel,Muted)
     }
@@ -176,6 +195,17 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
             position.z > 0 -> "飞行中"
             else -> "滚动中"
         },20,Primary,-.5f,FontWeight.Bold)
+        if (!flight.shot.touch) {
+            val launch = flight.shot.launch
+            val angle = Math.toDegrees(launch.offset)
+            val line = when {
+                abs(angle) < 0.05 -> "正向"
+                angle < 0 -> fmt("左偏 %.1f°",-angle)
+                else -> fmt("右偏 %.1f°",angle)
+            }
+            Label(fmt("虚拟初速 %.1f m/s   ·   起飞 %.0f°   ·   %s",
+                launch.speed, Math.toDegrees(launch.elevation),line),13,Muted)
+        }
     }
 }
 
@@ -196,7 +226,6 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean) {
         val message = when {
             a.hint.isNotBlank() -> a.hint
             a.aim != 0.0 -> fmt("瞄准  %+.1f°",Math.toDegrees(a.aim))
-            !a.touch && a.calibration == null -> "轻触白球校准  ·  ${a.demos.size+1} / 3"
             else -> "轻触白球准备"
         }
         CenterAt(h*0.356f) {
@@ -242,40 +271,46 @@ private fun BoxScope.HitTarget(y: Dp, name: String, action: () -> Unit) {
 @Composable
 private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     val m = a.meter
-    val ready = m.phase >= Phase.ARMED
+    val ready = m.phase in Phase.ARMED..Phase.VALID
+    val rejected = m.phase == Phase.REJECTED
     val touch = a.panel == Panel.TOUCH
     val ink = Primary
     val title = when {
-        m.phase == Phase.STILL -> "保持静止"
+        rejected -> "再试一杆"
+        m.phase == Phase.STILL -> "握稳手机"
         !ready -> "对准圆环"
         touch && a.power > 0 -> fmt("%.0f %%",a.power*100)
         touch -> "下拉后松开"
-        m.phase == Phase.BACK -> "轻轻转回"
-        m.phase != Phase.ARMED -> "保持放松"
-        a.round?.putt() == true && a.calibration != null -> "轻轻推杆"
-        else -> "轻轻挥动"
+        m.phase == Phase.BACK -> "沿弧线下挥"
+        m.phase == Phase.DOWN -> "挥过球位"
+        m.phase != Phase.ARMED -> "顺势收杆"
+        a.round?.putt() == true -> "轻轻推杆"
+        else -> "小幅上杆"
     }
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.305f).padding(horizontal=24.dp)) {
         Label(when {
             touch -> "触控"
-            a.calibration == null -> "校准   ${a.demos.size+1} / 3"
+            rejected -> "未计杆"
             else -> "体感"
         },15,if (ready) Primary else Accent,0f,FontWeight.Bold)
         Label(title,if (h < 760.dp) 38 else 44,ink,-1.8f,FontWeight.Bold)
     }
+    if (rejected) HitTarget(0.dp,"重新准备",a::action)
     if (touch) HitTarget(0.dp, if (ready) "触控击球" else "自动对准",a::action)
     CenterAt(h*0.29f) {
         val help = when {
+            rejected -> m.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
             touch && a.round?.putt() == true -> "轻拉至 80% 左右推杆"
             touch -> "向下拉满圆环，松手击球"
             m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
-            !ready -> if (m.progress>0) "稳住片刻" else "朝箭头方向，轻微倾转手机"
-            else -> if (a.left) "向左轻转再转回" else "向右轻转再转回"
+            !ready -> "保持握姿，等到轻震"
+            a.round?.putt() == true -> "小幅后摆，向前推过球位"
+            else -> "小幅抬起，下挥过球，顺势收杆"
         }
         Label(help,19,ink,-.4f,FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Label(if (touch) "也可点白球完成当前动作" else "保持站稳或坐稳，无需用力",13,ink.copy(alpha=.77f))
+        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else "保持站稳或坐稳，无需用力",13,ink.copy(alpha=.77f))
     }
     if (!touch) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
         Action("改用触控",a::switchMode,ink,14)
@@ -330,12 +365,13 @@ fun PocketGolf(a: MainActivity) {
     var finalShot by remember(r.id) { mutableStateOf<Flight?>(null) }
     val walk = current.stage == Stage.WALK
     val done = current.stage == Stage.ARRIVED || current.stage == Stage.WON
-    val armed = motion && a.meter.phase >= Phase.ARMED
+    val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
     val t = remember(flight) { Animatable(0f) }
     LaunchedEffect(flight) {
         if (flight != null) {
             if (flight.shot.inCup) finalShot = flight
-            t.animateTo(1f,tween(if (a.reduced) 80 else 1760,
+            val duration = if (flight.shot.touch) 1760 else flight.shot.playbackMillis
+            t.animateTo(1f,tween(if (a.reduced) 80 else duration,
                 delayMillis = if (a.reduced) 0 else 260, easing=LinearEasing))
             delay(if (a.reduced) 0 else 280)
             a.landed()
@@ -406,7 +442,7 @@ fun PocketGolf(a: MainActivity) {
                                 addCircle(w/2,cy,height*0.75f*lens,android.graphics.Path.Direction.CW)
                             })
                             c.translate(0f,cy-height/2)
-                            c.instrument(w,height,a.meter,a.power.toFloat(),pulse.value,green.value)
+                            c.instrument(w,height,a.meter,a.power.toFloat(),pulse.value,green.value,mode == Panel.SENSOR,a.left)
                         }
                     }
                     if (done) {

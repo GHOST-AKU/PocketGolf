@@ -33,10 +33,9 @@ class MotionTest : CanvasTest() {
             manager.sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor)
                 .setValues(data).setTimestamp(SystemClock.elapsedRealtimeNanos()).build(),sensor)
         }
-        Options(app).apply {
-            set("safe",true)
-            save(Calibration(V(y=1.0),0.79,0.25,false))
-        }
+        // Exercise the upgrade as well. An old profile must not gate the first shot.
+        app.getSharedPreferences("controls",0).edit()
+            .putBoolean("safe",true).putString("profile1:false","0,1,0,0.8,0.25").apply()
         Robolectric.buildActivity(MainActivity::class.java).setup().use { ctrl ->
             with(ctrl.get()) {
                 waitUntil { round != null }
@@ -55,33 +54,43 @@ class MotionTest : CanvasTest() {
                 fun play(n: Int) = repeat(n) { advance(40); snap() }
                 fun swing(putt: Boolean) {
                     tap(.738f)
+                    if (!putt) {
+                        assertEquals(Panel.SAFETY,panel)
+                        play(80)
+                        capture("motion-intro")
+                        action()
+                    }
                     assertEquals(Panel.SENSOR,panel)
                     var angle = 0.0
+                    val axis = V(-sin(0.5),0.0,cos(0.5))
                     fun rotate(frames: Int, omega: Double) = repeat(frames) {
                         repeat(4) {
                             advance(10)
                             angle += omega*0.01
-                            send(orientation,0f,sin(angle/2).toFloat(),0f,cos(angle/2).toFloat())
+                            val pose = Q.rotation(axis*angle)
+                            send(orientation,pose.v.x.toFloat(),0f,pose.v.z.toFloat(),pose.w.toFloat())
                             send(linear,0f,0.1f,0f)
-                            send(gyro,0f,omega.toFloat(),0f)
+                            send(gyro,(axis.x*omega).toFloat(),0f,(axis.z*omega).toFloat())
                         }
                         snap()
                     }
-                    rotate(22,0.0)
+                    rotate(13,0.0)
                     assertEquals(Phase.AIM,meter.phase)
-                    rotate(12,0.145)
-                    rotate(36,0.0)
+                    rotate(32,0.0)
                     assertEquals(Phase.ARMED,meter.phase)
-                    rotate(10,if (putt) 0.312 else 0.625)
-                    rotate(12,if (putt) -0.35 else -0.8)
+                    rotate(10,if (putt) 0.30 else 0.8)
+                    assertEquals(Phase.BACK,meter.phase)
+                    if (!putt) capture("motion-back")
+                    rotate(12,if (putt) -0.60 else -1.25)
                     rotate(4,0.0)
                     assertEquals(Panel.FLIGHT,panel)
-                    play(62)
+                    play(16 + flight!!.shot.playbackMillis/40)
                     waitUntil { panel == Panel.MAP }
                 }
                 play(30)
                 swing(false)
                 assertEquals(Stage.WALK,round!!.stage)
+                assertEquals(1,round!!.shots)
                 val service = Robolectric.buildService(WalkService::class.java).create()
                 service.get().onStartCommand(Intent().putExtra("round",round!!.id).putExtra("shot",1),0,1)
                 waitUntil { manager.listeners.isNotEmpty() }
@@ -104,6 +113,56 @@ class MotionTest : CanvasTest() {
                 assertEquals(Stage.WON,round!!.stage)
                 assertEquals(count,round!!.steps)
                 assertFalse(round!!.touched || round!!.assisted)
+            }
+        }
+    }
+}
+
+// No fused rotation or linear acceleration. The pause/retry path must create a
+// fresh detector and one active listener, never a second settlement.
+class RetryTest : CanvasTest() {
+    @Test fun retryFromGreenWithBasicSensors() {
+        val app = RuntimeEnvironment.getApplication()
+        Options(app).set("arcSafety",true)
+        val manager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
+        val gyro = ShadowSensor.newInstance(Sensor.TYPE_GYROSCOPE)
+        val accel = ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER)
+        manager.addSensor(gyro)
+        manager.addSensor(accel)
+        fun send(sensor: Sensor, vararg values: Float) {
+            manager.sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor)
+                .setValues(values).setTimestamp(SystemClock.elapsedRealtimeNanos()).build(),sensor)
+        }
+        fun motion(n: Int, speed: Float) = repeat(n) {
+            advance(10)
+            send(accel,0f,9.81f,0f)
+            send(gyro,-0.48f*speed,0f,0.88f*speed)
+        }
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { ctrl ->
+            with(ctrl.get()) {
+                waitUntil { round != null }
+                assertFalse(touch)
+                tap(.738f)
+                motion(100,0f)
+                assertEquals(Phase.ARMED,meter.phase)
+                motion(32,0.8f)
+                advance(120) // a real gap in the gyro stream
+                motion(2,0f)
+                assertEquals(Phase.REJECTED,meter.phase)
+                assertTrue(meter.result!!.errorReason.contains("中断"))
+                assertEquals(0,round!!.shots)
+                assertTrue(manager.listeners.isEmpty())
+                advance(400)
+                capture("motion-retry")
+                tap(.50f)
+                motion(110,0f)
+                assertEquals(Phase.ARMED,meter.phase)
+                motion(40,0.85f)
+                motion(46,-1.2f)
+                motion(10,0f)
+                waitUntil { round?.shots == 1 }
+                assertFalse(round!!.touched)
+                assertTrue(manager.listeners.isEmpty())
             }
         }
     }

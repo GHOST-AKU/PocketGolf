@@ -39,8 +39,6 @@ class MainActivity : ComponentActivity() {
     var debug by mutableStateOf(false)
     var hint by mutableStateOf("")
     var trace by mutableStateOf(emptyList<Float>())
-    var demos by mutableStateOf(emptyList<Calibration>())
-    var calibration by mutableStateOf<Calibration?>(null)
     var power by mutableDoubleStateOf(0.0)
         private set
     private var timer: Job? = null
@@ -58,7 +56,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         touch = prefs.enabled("touch") || !input.available
         left = prefs.enabled("left")
-        calibration = prefs.load(left)
         reduced = prefs.enabled("reduced")
         lifecycleScope.launch {
             store.change(-1,-1) { it }
@@ -132,11 +129,12 @@ class MainActivity : ComponentActivity() {
         val r = round ?: return
         when (panel) {
             Panel.PAUSE -> resumePlay()
-            Panel.SAFETY -> { prefs.set("safe",true); begin() }
+            Panel.SAFETY -> { prefs.set("arcSafety",true); begin() }
+            Panel.SENSOR -> if (meter.phase == Phase.REJECTED) begin()
             Panel.TOUCH -> if (meter.phase == Phase.AIM) moveRing(0.0,0.0)
                 else if (meter.phase == Phase.ARMED) release(true)
             Panel.MAP -> when (r.stage) {
-                Stage.PLAY -> if (touch || prefs.enabled("safe")) begin() else panel = Panel.SAFETY
+                Stage.PLAY -> if (touch || prefs.enabled("arcSafety")) begin() else panel = Panel.SAFETY
                 Stage.WALK -> Unit
                 Stage.ARRIVED, Stage.WON -> lifecycleScope.launch {
                     store.change(r.id,r.shots) {
@@ -180,15 +178,11 @@ class MainActivity : ComponentActivity() {
     fun toggleHand() {
         left = !left
         prefs.set("left",left)
-        demos = emptyList()
-        calibration = prefs.load(left)
     }
-    fun resetProfile() {
-        prefs.clear()
-        calibration = null
-        demos = emptyList()
-        hint = "下次体感击球将重新校准"
-        resumePlay()
+
+    fun showGrip() {
+        cancel()
+        panel = Panel.SAFETY
     }
 
     private fun begin() {
@@ -205,7 +199,7 @@ class MainActivity : ComponentActivity() {
         panel = Panel.SENSOR
         meter = Meter()
         var tick = 0L
-        input.start(SwingDetector(calibration, r.putt() && calibration != null, left)) { sample ->
+        input.start(SwingDetector(r.putt(),left)) { sample ->
             if (panel != Panel.SENSOR) return@start
             if (debug) trace = (trace + sample.rate.toFloat()).takeLast(160)
             if (sample.phase == Phase.AIM) {
@@ -221,24 +215,9 @@ class MainActivity : ComponentActivity() {
                 input.stop()
                 val result = sample.result!!
                 if (!result.valid) {
-                    hint = result.errorReason
-                    Feedback.play(this, 18, ToneGenerator.TONE_PROP_NACK)
-                    cancel()
-                } else if (calibration == null) {
-                    val demo = sample.demo!!
-                    if (demos.isNotEmpty() && (demo.axis dot demos.first().axis) < 0.65)
-                        hint = "请和上一次沿相同方向轻转"
-                    else {
-                        demos = demos + demo
-                        hint = "已记录示范 ${demos.size} / 3"
-                        if (demos.size == 3) {
-                            calibration = profile(demos).also(prefs::save)
-                            demos = emptyList()
-                            hint = "校准完成，可以开球"
-                        }
-                        Feedback.play(this, 16)
-                    }
-                    cancel()
+                    // Keep a readable reason and a direct retry at the ball. Re-arming
+                    // still requires an explicit tap, even on an interrupted attempt.
+                    Feedback.play(this,18,ToneGenerator.TONE_PROP_NACK)
                 } else score(result)
             }
         }

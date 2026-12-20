@@ -10,9 +10,12 @@ import kotlin.math.abs
 
 class SensorAdapter(context: Context) {
     private val manager = context.getSystemService(SensorManager::class.java)
-    private val sensors = listOf(Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GYROSCOPE)
-        .mapNotNull(manager::getDefaultSensor)
-    val available get() = sensors.size == 3
+    private val gyro = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+    private val acceleration = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
+        ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    private val orientation = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        ?: manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    val available get() = gyro != null && acceleration != null
     private val main = Handler(Looper.getMainLooper())
     private var listener: SensorEventListener? = null
     private var thread: HandlerThread? = null
@@ -25,8 +28,10 @@ class SensorAdapter(context: Context) {
         val handler = Handler(worker.looper)
         val active = object : SensorEventListener {
             val q = FloatArray(4)
+            var pose = Q()
             var qt = 0L
             var at = 0L
+            var gt = 0L
             var accel = 0.0
             var last = 0L
             var phase: Phase? = null
@@ -37,14 +42,29 @@ class SensorAdapter(context: Context) {
                 val t = event.timestamp
                 val v = event.values
                 when (event.sensor.type) {
-                    Sensor.TYPE_GAME_ROTATION_VECTOR -> { SensorManager.getQuaternionFromVector(q, v); qt = t }
-                    Sensor.TYPE_LINEAR_ACCELERATION -> { accel = v.vector(0).length(); at = t }
+                    Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getQuaternionFromVector(q, v)
+                        pose = Q(q[0].toDouble(), q.vector(1))
+                        qt = t
+                    }
+                    Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_ACCELEROMETER -> {
+                        val gravity = if (event.sensor.type == Sensor.TYPE_ACCELEROMETER)
+                            SensorManager.GRAVITY_EARTH.toDouble() else 0.0
+                        accel = abs(v.vector(0).length() - gravity)
+                        at = t
+                    }
                     Sensor.TYPE_GYROSCOPE -> {
-                        if (at == 0L || qt == 0L) return
-                        val stale = abs(t - qt) > 80_000_000L || abs(t - at) > 80_000_000L
-                        val meter = if (stale) Meter(Phase.REJECTED, result = SwingResult(false, errorReason = "姿态数据中断"))
-                            else detector.feed(Sample(t, Q(q[0].toDouble(), q.vector(1)), v.vector(0), accel,
-                                v.any { abs(it) >= event.sensor.maximumRange * 0.99 }))
+                        if (at == 0L || (orientation != null && qt == 0L)) return
+                        val dt = if (gt == 0L) 0.0 else (t - gt) / 1e9
+                        val omega = v.vector(0)
+                        // Bridge slower orientation updates with a short angular integration.
+                        // There is no position estimate from acceleration.
+                        if (qt <= gt && dt in 0.0..0.080) pose *= Q.rotation(omega*dt)
+                        gt = t
+                        val stale = (orientation != null && abs(t-qt)>180_000_000L) || abs(t-at)>180_000_000L
+                        val limit = event.sensor.maximumRange
+                        val meter = if (stale) Meter(Phase.REJECTED, result = SwingResult(false, errorReason = "传感器数据中断"))
+                            else detector.feed(Sample(t,pose,omega,accel,limit > 0 && v.any { abs(it) >= limit*0.99 }))
                         done = meter.result != null
                         if (phase != meter.phase || t - last >= 16_000_000L) {
                             last = t
@@ -56,10 +76,11 @@ class SensorAdapter(context: Context) {
             }
         }
         listener = active
+        val sensors = listOfNotNull(orientation,acceleration,gyro)
         if (!sensors.all { manager.registerListener(active, it, 10_000, handler) }) {
             stop()
             unavailable()
-        } else main.postDelayed({ if (listener === active) { stop(); unavailable() } }, 21_000)
+        } else main.postDelayed({ if (listener === active) { stop(); unavailable() } }, 23_000)
     }
 
     fun stop() {

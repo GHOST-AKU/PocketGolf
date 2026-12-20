@@ -39,7 +39,12 @@ data class Round(
     }
 }
 
-data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean, val touch: Boolean)
+data class Launch(val speed: Double, val elevation: Double, val offset: Double, val curve: Double)
+data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
+                val touch: Boolean, val launch: Launch) {
+    // Play at physical time within the limits of a readable short game sequence.
+    val playbackMillis get() = ((path.size-1)*1000/120).coerceIn(700,4800)
+}
 
 // The teaching hole has no random wind or hazards. z is height above the local turf.
 // A slight downhill gradient on the green is included in the rolling acceleration.
@@ -47,25 +52,48 @@ object SimulationCore {
     private const val DT = 1.0/120
     private const val G = 9.81
     private const val FRICTION = 1.35
+    // Game gains turn measured angular speed into virtual ball speed. Limits are
+    // comfortable-motion ceilings. No distance-to-cup term in either motion club.
+    private fun motionLaunch(hit: Contact, putt: Boolean): Launch {
+        val transfer = (1.0 - 0.85*hit.miss - 0.20*abs(hit.path-hit.twist)).coerceIn(0.62,1.0)
+        val heading = (0.28*hit.path + 0.60*hit.twist).coerceIn(-0.20,0.20)
+        if (putt) {
+            val pace = hit.rate.coerceIn(0.0,0.90)*6.15
+            return Launch(pace*transfer,0.0,heading,0.0)
+        }
+        val speed = 14.1 * (hit.rate/1.25).coerceIn(0.0,1.0) * transfer
+        val loft = (0.75 + 0.24*(hit.plane-0.5) + hit.attack*0.55).coerceIn(0.43,1.03)
+        // Face-to-path mismatch bends the airborne velocity, in radians/second.
+        val curve = (0.55*(hit.twist-hit.path)).coerceIn(-0.19,0.19)
+        return Launch(speed,loft,heading,curve)
+    }
+
+    private fun touchLaunch(r: Round, power: Double, dirY: Double): Launch {
+        val d = r.distance()
+        val p = power.coerceIn(0.0,1.0)
+        val speed = if (r.putt()) sqrt(2*(FRICTION-0.045*dirY)*(d+0.11)) * (0.4+0.75*p)
+            else 14.1*sqrt((d/HOLE).coerceIn(0.38,1.0)*(0.16+p*0.84))
+        return Launch(speed,if (r.putt()) 0.0 else 0.75,0.0,0.0)
+    }
+
     fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean): Shot {
         require(r.stage == Stage.PLAY && swing.valid)
-        val d = r.distance()
-        val power = swing.power.coerceIn(0.0, 1.0)
-        val theta = atan2(-r.x, HOLE-r.y) + aim.coerceIn(-0.36, 0.36) + swing.aimOffset.coerceIn(-0.05,0.05)
+        val target = atan2(-r.x, HOLE-r.y) + aim.coerceIn(-0.36,0.36)
+        val launch = if (touch) touchLaunch(r,swing.power,cos(target))
+            else motionLaunch(requireNotNull(swing.contact),r.putt())
+        val theta = target + launch.offset
         val dir = V(sin(theta),cos(theta))
-        // A smooth 80% putt reaches the cup. A rushed putt can cross it.
-        val speed = if (r.putt()) sqrt(2 * (FRICTION - 0.045*dir.y) * (d + 0.11)) * (0.4 + 0.75 * power)
-            else 14.1 * sqrt((d / HOLE).coerceIn(0.38, 1.0) * (0.16 + power * 0.84))
         var p = V(r.x, r.y)
         val path = mutableListOf(p)
-        var v = if (r.putt()) dir * speed else dir * (speed * cos(0.75)) + V(z = speed * sin(0.75))
+        var v = dir * (launch.speed*cos(launch.elevation)) + V(z=launch.speed*sin(launch.elevation))
         var rolling = r.putt()
         var captured = false
         val cup = V(0.0, HOLE)
         for (i in 1..1800) {
             val prev = p
             if (!rolling) {
-                v -= (V(z = G) + v * (0.003 * v.length())) * DT
+                val side = V(v.y,-v.x,0.0) * launch.curve
+                v += (side - V(z=G) - v*(0.003*v.length())) * DT
                 p += v * DT
                 if (p.z <= 0) {
                     p = p.copy(z = 0.0)
@@ -89,6 +117,6 @@ object SimulationCore {
             }
             path.add(p)
         }
-        return Shot(r.id, r.shots + 1, path, captured, touch)
+        return Shot(r.id, r.shots + 1, path, captured, touch, launch)
     }
 }

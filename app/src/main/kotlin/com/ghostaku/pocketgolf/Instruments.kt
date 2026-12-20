@@ -190,7 +190,7 @@ internal fun Canvas.course(
         val trail = Path()
         for (i in 0..index) {
             val p = points[i]
-            val x = sx(p.x,p.y) + p.z.toFloat()*6f
+            val x = sx(p.x,p.y)
             val y = sy(p.x,p.y) - p.z.toFloat()*6f
             if (i==0) trail.moveTo(x,y) else trail.lineTo(x,y)
         }
@@ -201,7 +201,7 @@ internal fun Canvas.course(
         val x = sx(p.x,p.y)
         val y = sy(p.x,p.y)
         drawOval(x-6,y-3,x+6,y+3,paint(0x98052416))
-        ball(x+6*z,y-6*z,(8+z*1.8f + 21*(1-t*7).coerceAtLeast(0f)) * if (flight.shot.inCup) ((1-t)*15).coerceIn(0f,1f) else 1f)
+        ball(x,y-6*z,(8+z*1.8f + 21*(1-t*7).coerceAtLeast(0f)) * if (flight.shot.inCup) ((1-t)*15).coerceIn(0f,1f) else 1f)
     } else if (walk) {
         val x = sx(r.x,r.y)
         val y = sy(r.x,r.y)
@@ -220,16 +220,25 @@ internal fun Canvas.course(
     } else sight(cx,base,aim,pulse,0f)
 }
 
-internal fun Canvas.instrument(w: Float,h: Float,m: Meter,power: Float,pulse: Float,green: Float) {
+internal fun Canvas.instrument(w: Float,h: Float,m: Meter,power: Float,pulse: Float,green: Float,body: Boolean,left: Boolean) {
     val x = w/2
     val y = h/2
     val r = min(w*0.35f,h*0.17f)
-    val ready = m.phase >= Phase.ARMED
+    val ready = m.phase in Phase.ARMED..Phase.VALID
     val moving = m.phase > Phase.ARMED
     val dx = m.x.toFloat().coerceIn(-1.6f,1.6f)*r*0.62f
     val dy = m.y.toFloat().coerceIn(-1.6f,1.6f)*r*0.62f
     drawColor(0xffedf3ff.toInt())
     if (green > 0) drawCircle(x,y,h*0.7f*green,paint(LOCK))
+    if (body && ready) {
+        swingArc(x,y,r,m.progress.toFloat(),left)
+        return
+    }
+    if (m.phase == Phase.REJECTED) {
+        drawCircle(x,y,r*0.46f,paint(BLUE,2.5f))
+        ball(x,y,32f)
+        return
+    }
     val target = r*0.46f
     val offset = if (moving) m.progress.toFloat()*r else dx
     val progress = if (ready) power else m.progress.toFloat()
@@ -262,4 +271,34 @@ internal fun Canvas.instrument(w: Float,h: Float,m: Meter,power: Float,pulse: Fl
         restore()
     }
     ball(x+offset,y+dy+power*36,if (ready) 36f else 29f)
+}
+
+// The dial expands into a side view of a short virtual club. The phone is the
+// handle, the ball stays on its tee and only the club follows measured progress.
+internal fun Canvas.swingArc(x: Float, y: Float, r: Float, progress: Float, left: Boolean) {
+    val cy = y-r*0.53f
+    val stroke = paint(INK, r*.023f).apply { strokeCap = Paint.Cap.ROUND }
+    val u = if (left) -1f else 1f
+    val turn = -u*progress*63
+    drawArc(x-r,cy-r,x+r,cy+r,23f,134f,false,paint(0x60324844,r*.012f))
+    drawArc(x-r,cy-r,x+r,cy+r,90f,turn,false,paint(BLUE,r*.031f))
+    for (i in -11..11) {
+        save()
+        rotate(i*6f,x,cy)
+        drawLine(x,cy+1.05f*r,x,cy+(if (i%5 == 0) 1.13f else 1.09f)*r,paint(INK,r*.01f))
+        restore()
+    }
+    val dot = r*0.102f
+    ball(x,cy+r,dot)
+    save()
+    translate(x,cy)
+    rotate(turn)
+    drawLine(0f,0f,0f,r*.86f,stroke)
+    drawLine(0f,r*.86f,r*.097f*u,r*.898f,paint(INK,r*.052f).apply { strokeCap=Paint.Cap.ROUND })
+    val grip = RectF(-r*.095f,-r*.13f,r*.095f,r*.245f)
+    drawRoundRect(grip,r*.035f,r*.035f,paint(INK))
+    grip.inset(r*.014f,r*.014f)
+    drawRoundRect(grip,r*.026f,r*.026f,paint(WHITE))
+    drawCircle(0f,r*.058f,r*.041f,paint(BLUE))
+    restore()
 }

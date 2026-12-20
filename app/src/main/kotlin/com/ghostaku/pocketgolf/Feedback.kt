@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.*
-import golf.*
 import androidx.core.content.edit
 
 class Options(context: Context) {
@@ -12,15 +11,6 @@ class Options(context: Context) {
     fun enabled(key: String) = prefs.getBoolean(key, key == "sound" || key == "haptic")
     fun set(key: String, value: Boolean) { prefs.edit { putBoolean(key, value) } }
 
-    fun save(c: Calibration) {
-        prefs.edit { putString("profile1:${c.left}", listOf(c.axis.x,c.axis.y,c.axis.z,c.speed,c.span).joinToString(",")) }
-    }
-    fun clear() { prefs.edit { remove("profile1:true").remove("profile1:false") } }
-    fun load(left: Boolean): Calibration? {
-        val values = prefs.getString("profile1:$left",null)?.split(",")?.mapNotNull { it.toDoubleOrNull() }
-        if (values == null || values.size != 5) return null
-        return Calibration(V(values[0],values[1],values[2]),values[3],values[4],left)
-    }
 }
 
 object Feedback {

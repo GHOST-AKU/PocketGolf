@@ -5,38 +5,43 @@ import org.junit.Test
 import kotlin.math.*
 
 class SensorTest {
-    private class Trial(left: Boolean = false, calibration: Calibration? = null, putt: Boolean = false) {
-        val detector = SwingDetector(calibration, putt, left)
+    private class Trial(left: Boolean = false, putt: Boolean = false, plane: Double = 0.5,
+                        val step: Long = 10_000_000L) {
+        val detector = SwingDetector(putt,left)
         var ns = 10000000L
-        var angle = 0.0
+        var q = Q()
         var meter = Meter()
-        val hand = if (left) -1 else 1
-        fun rotate(n: Int, omega: Double) {
+        private val axis = V(-sin(plane),0.0,cos(plane)*if (left) -1 else 1)
+        fun rotate(n: Int, speed: Double, twist: Double = 0.0, off: Double = 0.0) {
             repeat(n) {
-                ns += 10000000L
-                angle += omega * 0.01
-                meter = detector.feed(Sample(ns, Q(cos(angle/2), V(y = sin(angle/2))), V(y = omega), 0.2))
+                ns += step
+                val gyro = axis*speed + V(y=twist) + V(axis.z,0.0,-axis.x)*off
+                q *= Q.rotation(gyro * (step/1e9))
+                meter = detector.feed(Sample(ns,q,gyro,0.2))
             }
         }
         fun arm() {
-            rotate(140,0.0)
-            assertEquals(Phase.AIM,meter.phase)
-            rotate(10, 0.7 * hand)
-            rotate(80, 0.0)
+            rotate((1_000_000_000L/step).toInt(),0.0)
             assertEquals(Phase.ARMED,meter.phase)
+        }
+        fun swing(rate: Double, twist: Double=0.0, off: Double=0.0): SwingResult {
+            arm()
+            rotate((400_000_000L/step).toInt(),0.80)
+            rotate((460_000_000L/step).toInt(),-rate,twist,off)
+            rotate(30,0.0)
+            assertEquals(meter.toString(),Phase.VALID,meter.phase)
+            return meter.result!!
         }
     }
     @Test fun mirrorAndLatch() {
-        for (left in listOf(false,true)) with(Trial(left)) {
-            arm()
-            rotate(35, 0.7 * hand)
-            rotate(40, -0.8 * hand)
-            rotate(30, 0.0)
-            assertEquals(Phase.VALID,meter.phase)
-            val first = meter
-            rotate(50,2.0)
-            assertSame(first,meter)
-            assertEquals(1.0,meter.result!!.power,0.001)
+        for (left in listOf(false,true)) for (dt in listOf(10_000_000L,20_000_000L,33_333_333L)) {
+            with(Trial(left,step=dt)) {
+                val result = swing(1.25)
+                val first = meter
+                rotate(50,2.0)
+                assertSame(first,meter)
+                assertEquals(1.25,result.contact!!.rate,0.01)
+            }
         }
     }
     @Test fun gapAndImpulseRejected() {
@@ -45,8 +50,74 @@ class SensorTest {
     }
     @Test fun idleNeverScores() {
         with(Trial()) { rotate(800,0.5); assertNull(meter.result); assertEquals(Phase.STILL,meter.phase) }
-        with(Trial()) { arm(); rotate(810,0.0); assertEquals(Phase.REJECTED,meter.phase) }
+        with(Trial()) { arm(); rotate(1260,0.0); assertEquals(Phase.REJECTED,meter.phase) }
     }
+    @Test fun yawAloneDoesNotSwingTheShaft() {
+        with(Trial()) {
+            arm()
+            rotate(50,0.0,1.0)
+            rotate(60,0.0,-1.0)
+            assertEquals(Phase.ARMED,meter.phase)
+        }
+    }
+    @Test fun shortWaggleDoesNotCancelNextSwing() {
+        with(Trial()) {
+            arm()
+            rotate(12,0.5)
+            rotate(12,-0.5)
+            rotate(20,0.0)
+            assertEquals(Phase.ARMED,meter.phase)
+            rotate(40,0.9)
+            rotate(46,-1.1)
+            assertEquals(Phase.VALID,meter.phase)
+        }
+    }
+    @Test fun stoppingBeforeImpactDoesNotScore() {
+        with(Trial()) {
+            arm()
+            rotate(50,0.8)
+            rotate(20,-0.9)
+            rotate(400,0.0)
+            assertEquals(Phase.REJECTED,meter.phase)
+        }
+    }
+    @Test fun smallPendulumPutt() {
+        with(Trial(putt=true)) {
+            arm()
+            rotate(40,0.3)
+            rotate(40,-0.6)
+            assertEquals(Phase.VALID,meter.phase)
+            val green = Round(1,y=24.9)
+            val putt = SimulationCore.shoot(green,meter.result!!,0.0,false)
+            assertTrue(putt.inCup)
+            assertTrue(putt.path.all { it.z == 0.0 })
+        }
+    }
+
+    private fun hit(rate: Double, plane: Double=0.5, twist: Double=0.0, off: Double=0.0, from: Double=0.0) =
+        SimulationCore.shoot(Round(1,y=from),Trial(plane=plane).swing(rate,twist,off),0.0,false)
+
+    @Test fun actualImpactControlsFlightAndRoll() {
+        val normal = hit(1.25)
+        assertTrue(normal.path.last().y in 23.0..27.0)
+        assertEquals(normal,hit(1.25))
+        assertTrue(hit(0.85).path.last().y < normal.path.last().y-5)
+        assertTrue(hit(0.95,1.0).path.maxOf { it.z } > hit(0.95,0.15).path.maxOf { it.z })
+        assertEquals(normal.launch.speed,hit(1.9).launch.speed,0.01)
+        assertEquals(normal.launch,hit(1.25,from=9.0).launch)
+        assertEquals(normal.path.last().y,hit(1.25,from=9.0).path.last().y-9.0,0.01)
+    }
+    @Test fun twistingAndChangingPlaneMoveTheLanding() {
+        val open = hit(1.2,twist=0.36)
+        val shut = hit(1.2,twist=-0.36)
+        assertTrue(open.launch.curve * shut.launch.curve < 0.0)
+        assertTrue(open.path.last().x * shut.path.last().x < 0.0)
+        assertTrue(abs(open.path.last().x-shut.path.last().x) > 1.0)
+        val cut = hit(1.2,off=0.23)
+        assertTrue(abs(cut.launch.curve)>0.02)
+        assertTrue(abs(cut.launch.offset)>0.01)
+    }
+
     @Test fun stepsResetAndCap() {
         val r = Reading("phone", 1, 100, 70)
         var w = WalkLeg(3.0).accept(r).accept(r.copy(ns=200,total=72))
@@ -59,25 +130,4 @@ class SensorTest {
         assertEquals(w,w.accept(r))
     }
 
-    @Test fun slowPuttUsesPersonalRange() {
-        val d = Calibration(V(y=1.0),0.8,0.26,false)
-        val m = profile(listOf(d,d.copy(speed=2.0),d.copy(span=0.27)))
-        assertEquals(d,m)
-        with (Trial(calibration=m,putt=true)) {
-            arm()
-            rotate(50,0.25)
-            rotate(60,-0.25)
-            rotate(25,0.0)
-            assertEquals(Phase.VALID,meter.phase)
-            assertTrue(meter.result!!.power in 0.73..0.85)
-        }
-    }
-
-    @Test fun reversingTheWrongWayCannotScore() {
-        with (Trial(calibration=Calibration(V(y=1.0),0.8,0.26,false))) {
-            arm()
-            rotate(30,-0.5)
-            assertEquals(Phase.REJECTED,meter.phase)
-        }
-    }
 }
