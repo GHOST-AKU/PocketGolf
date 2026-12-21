@@ -1,0 +1,178 @@
+package golf
+
+import kotlin.math.*
+
+enum class Stage { PLAY, WALK, ARRIVED, WON }
+
+data class Round(
+    val id: Long, val stage: Stage = Stage.PLAY, val shots: Int = 0,
+    val x: Double = 0.0, val y: Double = 0.0, val fromX: Double = 0.0, val fromY: Double = 0.0,
+    val steps: Int = 0, val credit: Int = 0, val assisted: Boolean = false,
+    val source: String = "", val boot: Int = -1, val ns: Long = 0L, val total: Long = 0L,
+    val since: Long = 0L, val finish: Long = 0L, val touched: Boolean = false,
+    val version: Int = 1, val holeIndex: Int = 0, val previousScores: String = "",
+    val previousSteps: Int = 0, val penalty: String = "", val penalties: Int = 0,
+    val previousAid: Boolean = false
+) {
+    fun hole() = Bay.holes[holeIndex]
+    fun pos() = V(x,y)
+    fun lie() = hole().lie(pos())
+    fun distance() = (hole().cup-pos()).length()
+    fun putt() = lie()==Lie.GREEN
+    fun scores() = previousScores.split(',').mapNotNull { it.toIntOrNull() } + shots
+    fun next(newId: Long): Round {
+        require(stage==Stage.WON)
+        if (holeIndex==Bay.holes.lastIndex) return Round(newId)
+        return Round(newId,holeIndex=holeIndex+1,previousScores=scores().joinToString(","),
+            previousSteps=previousSteps+steps,previousAid=previousAid || assisted || touched)
+    }
+    fun route() = hole().route(V(fromX,fromY),pos())
+    fun leg() = WalkLeg(route().zipWithNext { a,b -> (a-b).length() }.sum(), credit,
+        if (source.isEmpty()) null else Reading(source, boot, ns, total))
+    fun applyStep(r: Reading): Round {
+        if (stage != Stage.WALK) return this
+        val previous = leg()
+        val next = previous.accept(r)
+        if (previous == next) return this
+        return copy(source = r.source, boot = r.boot, ns = r.ns, total = r.total,
+            steps = steps + next.credited - credit, credit = next.credited,
+            stage = if (next.remaining == 0) Stage.ARRIVED else Stage.WALK)
+    }
+
+    fun settle(shot: Shot, now: Long): Round {
+        if (stage != Stage.PLAY || shot.roundId != id || shot.number != shots + 1) return this
+        val foul = shot.lie.penalty
+        // Stroke and distance: replay from the last safe position. No invented walk.
+        val p = if (foul) pos() else shot.path.last()
+        val walk = (p-pos()).length() > 0.01
+        return copy(stage = when { shot.inCup -> Stage.WON; walk -> Stage.WALK; else -> Stage.PLAY },
+            x = p.x, y = p.y, fromX = x, fromY = y, credit = 0, source = "", boot = -1, ns = 0, total = 0,
+            shots = shot.number + if (foul) 1 else 0, since = if (since == 0L) now else since,
+            penalty = if (foul) shot.lie.label else "", penalties=penalties+if (foul) 1 else 0,
+            finish = if (shot.inCup) now else 0, touched = touched || shot.touch)
+    }
+}
+
+data class Launch(val speed: Double, val elevation: Double, val offset: Double, val backspin: Double, val sidespin: Double, val limited: Boolean)
+data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
+                val touch: Boolean, val launch: Launch, val club: Club, val lie: Lie,
+                val carry: Double, val roll: Double, val swing: SwingResult) {
+    val playbackMillis get() = ((path.size-1)*1000/120).coerceIn(700,4800)
+    fun distance() = (path.last()-path.first()).length()
+}
+
+object SimulationCore {
+    private const val DT = 1.0/120
+    private const val G = 9.81
+
+    // Regulation-sized virtual ball. 1/2 rho A / mass is in inverse metres.
+    private const val RADIUS = .021335
+    private const val AIR = .5*1.225*PI*RADIUS*RADIUS/.04593
+    private const val RPM = 2*PI/60
+
+    // Deliberately no Round, flag or distance in the strike model.
+    fun launch(club: Club,lie: Lie,swing: SwingResult,touch: Boolean): Launch {
+        val hit = if (touch) null else requireNotNull(swing.contact)
+        val gain = club.efficiency(lie)
+        val mismatch = if (hit==null) 0.0 else hit.twist-hit.path
+        val transfer = if (hit==null) 1.0 else
+            (1 - club.forgiveness*(.85*hit.miss + .20*abs(mismatch))).coerceIn(.58,1.0)
+        val heading = if (hit==null) 0.0 else
+            (club.forgiveness*(.28*hit.path+.60*hit.twist)).coerceIn(-.24,.24)
+        val putt = club==Club.PUTTER
+        val pace = when {
+            hit==null -> swing.power
+            putt -> hit.rate*6.15/club.speed
+            else -> (hit.rate/2.65).coerceAtLeast(0.0).pow(.72) *
+                (.72+.28*sqrt((hit.arc/.40).coerceIn(0.0,1.0)))
+        }
+        val speed = club.speed * pace.coerceIn(0.0,1.0) * transfer * gain
+        if (putt) return Launch(speed,0.0,heading,0.0,0.0,pace>=1.0)
+        val delta = if (hit==null) 0.0 else .12*hit.plane + .40*hit.attack.coerceIn(-.35,.35)
+        val loft = (Math.toRadians(club.loft)+delta).coerceIn(.14,1.09)
+        val spin = club.rpm*(speed/club.speed)*gain
+        val axis = (mismatch*club.forgiveness*1.6).coerceIn(-.65,.65)
+        return Launch(speed,loft,heading,spin*cos(axis),spin*sin(axis),pace>=1.0)
+    }
+
+    private fun acceleration(v:V,wind:V,spin:V):V {
+        val air=v-wind
+        val speed=air.length()
+        val magnus=spin cross air
+        val ratio=RADIUS*magnus.length()/(speed*speed).coerceAtLeast(1e-8)
+        val lift=(.59*ratio).coerceAtMost(.265)
+        val drag=.205+.10*ratio.coerceAtMost(.55)
+        return (magnus.unit()*lift-air.unit()*drag)*(AIR*speed*speed)-V(z=G)
+    }
+
+    fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean, club:Club): Shot {
+        require(r.stage == Stage.PLAY && swing.valid)
+        val hole = r.hole()
+        val target = atan2(-r.x,hole.length-r.y) + aim.coerceIn(-1.25,1.25)
+        val launch = launch(club,r.lie(),swing,touch)
+        val theta = target + launch.offset
+        val dir = V(sin(theta),cos(theta))
+        var spin = (V(dir.y,-dir.x)*launch.backspin - V(z=launch.sidespin))*RPM
+        var p = r.pos()
+        val path = mutableListOf(p)
+        var v = dir * (launch.speed*cos(launch.elevation)) + V(z=launch.speed*sin(launch.elevation))
+        var rolling = club==Club.PUTTER
+        var captured = false
+        var carry: Double? = if (rolling) 0.0 else null
+        var roll = 0.0
+        // Height is relative to a locally planar surface. First hole is flat
+        // except for the putting break. Wind is a velocity, never a ground force.
+        val grade = if (r.holeIndex==0) V() else hole.downhill
+        val normal = (grade+V(z=1.0)).unit()
+        for (i in 1..2400) {
+            val prev = p
+            if (!rolling) {
+                // Midpoint integration of air-relative drag and spin lift.
+                val mid=v+acceleration(v,hole.wind,spin)*(.5*DT)
+                val dv=acceleration(mid,hole.wind,spin)*DT
+                val delta=mid*DT
+                spin *= exp(-DT/21.0)
+                p += delta + V(z=grade dot delta)
+                v += dv
+                if (p.z <= 0) {
+                    val f = (prev.z/(prev.z-p.z).coerceAtLeast(1e-10)).coerceIn(0.0,1.0)
+                    p = (prev+(p-prev)*f).copy(z=0.0)
+                    if (carry==null) carry = (p-r.pos()).length()
+                    val ground = hole.lie(p)
+                    if (ground.penalty) { path.add(p); break }
+                    v -= dv*(1-f)
+                    val perpendicular = normal*(v dot normal)
+                    val tangential = v-perpendicular
+                    // Contact-patch slip includes residual spin. The impulse
+                    // tends toward rolling, bounded by the normal impulse.
+                    val arm=normal*(-RADIUS)
+                    val slip=tangential+(spin cross arm)
+                    val friction=min(slip.length()/3.5,.45*(1+ground.bounce)*perpendicular.length())
+                    val impulse=slip.unit()*-friction
+                    spin=(spin+(arm cross impulse)*(2.5/(RADIUS*RADIUS)))*ground.retention
+                    v=(tangential+impulse)*ground.retention-perpendicular*ground.bounce
+                    rolling = (v dot normal)<.45
+                    if (rolling) v = v.copy(z=0.0)
+                }
+            } else {
+                if (v.length()<.015) break
+                val ground = hole.lie(prev)
+                val slope = if (ground==Lie.GREEN) hole.downhill else grade
+                v += slope*(G*DT)
+                v -= v.unit()*min(v.length(), DT*ground.drag)
+                p += v*DT
+                val segment = p-prev
+                roll += segment.length()
+                val u = (((hole.cup-prev) dot segment)/(segment dot segment).coerceAtLeast(1e-10)).coerceIn(0.0,1.0)
+                if ((prev+segment*u-hole.cup).length()<=.054 && v.length()<=1.25) {
+                    captured = true
+                    path.add(hole.cup)
+                    break
+                }
+                if (hole.lie(p).penalty) { path.add(p); break }
+            }
+            path.add(p)
+        }
+        return Shot(r.id,r.shots+1,path,captured,touch,launch,club,hole.lie(path.last()),carry ?: 0.0,roll,if (touch) swing.copy(power=swing.power.coerceIn(0.0,1.0)) else swing)
+    }
+}
