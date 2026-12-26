@@ -94,9 +94,9 @@ class RoundTest {
             assertTrue(r.steps>0)
             val total=r.steps+r.previousSteps
             r=r.next(r.id+1)
-            assertEquals(if(i==2) 0 else total,r.previousSteps)
+            assertEquals(total,r.previousSteps)
         }
-        assertEquals(0,r.holeIndex)
+        assertEquals(3,r.holeIndex)
     }
 }
 

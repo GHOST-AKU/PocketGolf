@@ -3,6 +3,7 @@ package com.ghostaku.pocketgolf
 import android.graphics.RectF
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -24,7 +25,7 @@ import kotlin.math.*
 internal fun direction(r: Round): String {
     val putt = r.putt()
     val h = r.hole()
-    val vector = if (putt) h.downhill else h.wind
+    val vector = if (putt) h.slopeAt(r.pos()) else h.wind
     if (vector.length()==0.0) return "静风"
     val angle = atan2(vector.x,vector.y)-atan2(-r.x,h.length-r.y)
     val arrows="↑↗→↘↓↙←↖"
@@ -170,29 +171,32 @@ internal fun Bag(a:MainActivity,r:Round) {
 }
 
 @Composable
-internal fun Atlas(a:MainActivity,r:Round) {
-    var index by remember { mutableIntStateOf(r.holeIndex) }
-    Sheet("潮汐湾   /   三洞   PAR 12",a::cancel) {
-        Pages(index,3,{ index=it }) { i ->
+internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back:()->Unit) {
+    var compare by remember { mutableStateOf(false) }
+    Sheet("潮汐湾   /   18 洞    PAR ${Bay.par}",back) {
+        Pages(index,Bay.holes.size,select) { i ->
             val hole=Bay.holes[i]
             val art=remember(i) { Terrain.render(hole) }
+            val span by animateFloatAsState(if(compare) 560f else lensFor(hole.length).toFloat(),
+                tween(if(a.reduced) 0 else 550),label="scale")
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Label(hole.name,38,Primary,-1f,FontWeight.Bold)
-                Label("PAR ${hole.par}    /    ${hole.length.toInt()} m    /    "+direction(Round(0,holeIndex=i)),15,Accent)
+                Label(hole.district+"   ·   PAR ${hole.par}    /    ${hole.length.toInt()} m    /    "+direction(Round(0,holeIndex=i)),15,Accent)
                 Spacer(Modifier.height(15.dp))
-                Canvas(Modifier.fillMaxWidth().height(338.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(338.dp).clickable { compare=!compare }) {
                     drawIntoCanvas {
                         val c=it.nativeCanvas
-                        val d=size.height*.75f
+                        val d=size.height*.75f*(hole.length/span).toFloat()
                         val base=size.height*.885f
                         val cx=size.width/2
                         c.withClip(0f,0f,size.width,size.height) {
                             translate(cx,base)
                             val scale=d/hole.length.toFloat()
                             scale(scale,scale)
-                            drawBitmap(art.bitmap,null,art.bounds,paint(WHITE).apply { isFilterBitmap=true })
+                            art.draw(this)
                         }
-                        c.ball(cx,base,14.dp.toPx())
+                        c.ruler(size.width*.25f,size.height-14.dp.toPx(),d/hole.length.toFloat(),1.dp.toPx())
+                        c.ball(cx,base,8.dp.toPx())
                         c.drawCircle(cx,base-d,6.dp.toPx(),paint(INK))
                         c.drawLine(cx,base-d,cx,base-d-28.dp.toPx(),paint(INK,2.dp.toPx()))
                         c.drawPath(android.graphics.Path().apply {
@@ -203,13 +207,14 @@ internal fun Atlas(a:MainActivity,r:Round) {
                         },paint(RED))
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Action(if(compare) "统一比例   ·   点按放大" else "按统一比例比较各洞",{ compare=!compare },Accent,14)
                 Label(hole.tactic,16,Primary)
             }
         }
         Spacer(Modifier.height(12.dp))
-        Label("水面与界外罚一杆，原位重打。走路时以现实路况为准。",13,Muted)
-        Action("继续第 ${r.holeIndex+1} 洞 · "+r.hole().name,a::cancel,Accent,19)
+        Action("单洞开打  ·  第 ${index+1} 洞",{a.startSingle(index)},Accent,19)
+        Label("单洞自由练习不扣步数，保留正式球局",13,Muted)
+        Action("继续第 ${r.holeIndex+1} 洞 · "+r.hole().name,a::cancel,Primary,15)
     }
 }
 

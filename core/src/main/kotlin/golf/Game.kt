@@ -56,7 +56,8 @@ data class Round(
 data class Launch(val speed: Double, val elevation: Double, val offset: Double, val backspin: Double, val sidespin: Double, val limited: Boolean)
 data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
                 val touch: Boolean, val launch: Launch, val club: Club, val lie: Lie,
-                val carry: Double, val roll: Double, val swing: SwingResult) {
+                val carry: Double, val roll: Double, val swing: SwingResult,
+                val cupResult:CupResult=CupResult.NONE,val cupIndex:Int=-1) {
     val playbackMillis get() = ((path.size-1)*1000/120).coerceIn(700,4800)
     fun distance() = (path.last()-path.first()).length()
 }
@@ -66,7 +67,7 @@ object SimulationCore {
     private const val G = 9.81
 
     // Regulation-sized virtual ball. 1/2 rho A / mass is in inverse metres.
-    private const val RADIUS = .021335
+    private const val RADIUS = BALL_RADIUS
     private const val AIR = .5*1.225*PI*RADIUS*RADIUS/.04593
     private const val RPM = 2*PI/60
 
@@ -78,7 +79,7 @@ object SimulationCore {
         val transfer = if (hit==null) 1.0 else
             (1 - club.forgiveness*(.85*hit.miss + .20*abs(mismatch))).coerceIn(.58,1.0)
         val heading = if (hit==null) 0.0 else
-            (club.forgiveness*(.28*hit.path+.60*hit.twist)).coerceIn(-.24,.24)
+            (club.forgiveness*(.28*hit.path+.60*hit.twist)*(if(club==Club.PUTTER) .76 else 1.0)).coerceIn(-.24,.24)
         val putt = club==Club.PUTTER
         val pace = when {
             hit==null -> swing.power
@@ -118,6 +119,8 @@ object SimulationCore {
         var v = dir * (launch.speed*cos(launch.elevation)) + V(z=launch.speed*sin(launch.elevation))
         var rolling = club==Club.PUTTER
         var captured = false
+        var cupResult=CupResult.NONE
+        var cupIndex=-1
         var carry: Double? = if (rolling) 0.0 else null
         var roll = 0.0
         // Height is relative to a locally planar surface. First hole is flat
@@ -157,22 +160,39 @@ object SimulationCore {
             } else {
                 if (v.length()<.015) break
                 val ground = hole.lie(prev)
-                val slope = if (ground==Lie.GREEN) hole.downhill else grade
+                val slope = if (ground==Lie.GREEN) hole.slopeAt(prev) else grade
                 v += slope*(G*DT)
                 v -= v.unit()*min(v.length(), DT*ground.drag)
-                p += v*DT
-                val segment = p-prev
-                roll += segment.length()
-                val u = (((hole.cup-prev) dot segment)/(segment dot segment).coerceAtLeast(1e-10)).coerceIn(0.0,1.0)
-                if ((prev+segment*u-hole.cup).length()<=.054 && v.length()<=1.25) {
-                    captured = true
-                    path.add(hole.cup)
-                    break
+                val gap=hole.cup-prev
+                if(ground==Lie.GREEN && gap.length()<.36 && cupResult==CupResult.NONE) {
+                    val speed=v.length()
+                    if (speed<1.75 && (v dot gap)>0) {
+                        val n=v.unit()
+                        val across=gap-n*(gap dot n)
+                        v=(v+across*(DT*17*(1-speed/1.75))).unit()*speed
+                    }
+                    cupResult=Cup.result(gap,v,v.length()*DT)
+                    when(cupResult) {
+                        CupResult.DIRECT,CupResult.RIM -> {
+                            cupIndex=path.lastIndex
+                            roll+=Cup.finish(path,hole.cup,prev,v,cupResult==CupResult.RIM)
+                            captured=true
+                            break
+                        }
+                        CupResult.LIP_OUT -> {
+                            cupIndex=path.lastIndex
+                            val side=if((gap cross v).z>0) 1.0 else -1.0
+                            v=(v+V(-v.y,v.x)*(.41*side)).unit()*(speed*.63)
+                        }
+                        else -> Unit
+                    }
                 }
+                p += v*DT
+                roll += (p-prev).length()
                 if (hole.lie(p).penalty) { path.add(p); break }
             }
             path.add(p)
         }
-        return Shot(r.id,r.shots+1,path,captured,touch,launch,club,hole.lie(path.last()),carry ?: 0.0,roll,if (touch) swing.copy(power=swing.power.coerceIn(0.0,1.0)) else swing)
+        return Shot(r.id,r.shots+1,path,captured,touch,launch,club,hole.lie(path.last()),carry ?: 0.0,roll,if (touch) swing.copy(power=swing.power.coerceIn(0.0,1.0)) else swing,cupResult,cupIndex)
     }
 }
