@@ -1,12 +1,6 @@
 package com.ghostaku.pocketgolf
 
 import android.graphics.*
-import android.hardware.Sensor
-import android.hardware.SensorManager
-import android.content.Intent
-import android.Manifest
-import org.robolectric.shadows.ShadowSensor
-import org.robolectric.shadows.SensorEventBuilder
 import android.os.*
 import android.view.MotionEvent
 import android.view.View
@@ -90,7 +84,7 @@ class HoleTest : CanvasTest() {
                 assertEquals(1,round!!.shots)
                 assist()
                 waitUntil { round!!.stage == Stage.ARRIVED }
-                advance(700)
+                advance(1300)
                 capture("06-arrived")
                 tap(.5f)
                 waitUntil { round!!.stage == Stage.PLAY }
@@ -137,12 +131,10 @@ class StepTest : CanvasTest() {
     }
 
     @Test @Config(qualifiers = "zh-rCN-w360dp-h740dp-xhdpi")
-    fun dragAndWalkWithSyntheticCounter() {
+    fun dragAndSpendDailySteps() {
         val app = RuntimeEnvironment.getApplication()
-        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
-        val counter = ShadowSensor.newInstance(Sensor.TYPE_STEP_COUNTER)
-        val manager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
-        manager.addSensor(counter)
+        val store = GolfDb.get(app)
+        kotlinx.coroutines.runBlocking { store.syncSteps(100,1000,2000,10000) }
         Robolectric.buildActivity(MainActivity::class.java).setup().use { ctrl ->
             with(ctrl.get()) {
                 waitUntil { round != null }
@@ -162,33 +154,20 @@ class StepTest : CanvasTest() {
                 waitUntil { panel == Panel.MAP && round!!.stage == Stage.WALK }
                 val r = round!!
                 assertEquals(39,r.leg().remaining)
-                val service = Robolectric.buildService(WalkService::class.java).create()
-                service.get().onStartCommand(Intent().putExtra("round",r.id).putExtra("shot",r.shots),0,1)
-                waitUntil { manager.listeners.isNotEmpty() }
-                fun event(n: Int) {
-                    advance(100)
-                    manager.sendSensorEventToListeners(SensorEventBuilder.newBuilder()
-                        .setSensor(counter).setValues(floatArrayOf(n.toFloat()))
-                        .setTimestamp(SystemClock.elapsedRealtimeNanos()).build())
-                }
-                event(120)
-                waitUntil { round!!.source == "counter" }
-                event(135)
-                event(135)
-                waitUntil { round!!.credit == 15 }
-                advance(500)
+                waitUntil { wallet.available == 10000L }
+                travel()
+                waitUntil { round?.stage == Stage.ARRIVED && wallet.available == 9961L }
+                advance(1300)
                 capture("walk-progress")
                 ctrl.pause().stop()
+                kotlinx.coroutines.runBlocking { store.syncSteps(100,1000,3000,10000) }
                 Robolectric.buildActivity(MainActivity::class.java).setup().use { restored ->
                     with(restored.get()) {
-                    waitUntil { round?.credit == 15 }
-                    event(160)
-                    waitUntil { round?.stage == Stage.ARRIVED }
-                    assertEquals(39,round!!.steps)
-                    assertEquals(1,round!!.shots)
+                        waitUntil { round?.stage == Stage.ARRIVED && wallet.available == 9961L }
+                        assertEquals(39,round!!.steps)
+                        assertEquals(1,round!!.shots)
                     }
                 }
-                service.destroy()
             }
         }
     }

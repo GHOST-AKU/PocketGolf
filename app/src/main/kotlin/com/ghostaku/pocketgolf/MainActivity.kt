@@ -1,6 +1,6 @@
 package com.ghostaku.pocketgolf
 
-import android.Manifest
+import android.net.Uri
 import android.content.Intent
 import android.media.ToneGenerator
 import android.os.*
@@ -8,21 +8,42 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import golf.*
 import kotlinx.coroutines.*
 import kotlin.math.hypot
 
-enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW }
-data class Flight(val from: Round, val shot: Shot)
+enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW, WALLET }
+data class Flight(val from: Round, val shot: Shot) {
+    val path=shot.path
+    val cup=from.hole().cup
+    val closest=path.indices.minBy { (path[it]-cup).length() }
+    val miss=(path[closest]-cup).length()
+    val feature=shot.inCup || miss<.32
+    val approach=if(feature) (closest downTo 0).firstOrNull { (path[it]-cup).length()>1.45 || path[it].z>.08 } ?: 0 else -1
+    val contact=if(shot.cupIndex>=0) shot.cupIndex else closest
+    val travelled=DoubleArray(path.size).apply {
+        for(i in 1..path.lastIndex) this[i]=this[i-1]+(path[i]-path[i-1]).length()
+    }
+}
 
 class MainActivity : ComponentActivity() {
+    lateinit var cupAudio:CupAudio
+        private set
     private val store by lazy { GolfDb.get(this) }
     private val input by lazy { SensorAdapter(this) }
-    private val provider by lazy { StepProvider(this) }
-    private val service get() = Intent(this, WalkService::class.java)
+    var wallet by mutableStateOf(StepWallet())
+        private set
+    internal var health by mutableStateOf(HealthState.CONNECT)
+        private set
+    var spending by mutableStateOf(false)
+        private set
+    private var syncJob:Job?=null
+    private var denied=false
+    fun showWallet() { panel=Panel.WALLET; syncHealth() }
     val prefs by lazy { Options(this) }
     var round by mutableStateOf<Round?>(null)
         private set
@@ -40,11 +61,32 @@ class MainActivity : ComponentActivity() {
     var review by mutableStateOf<Flight?>(null)
         private set
     fun bag() { if (round?.stage==Stage.PLAY) panel = Panel.BAG }
-    fun guide() { if (round?.stage==Stage.PLAY) panel = Panel.GUIDE }
+    fun guide() { panel = Panel.GUIDE }
+    // A single hole is a separate, transient round. Only positive ids belong to Room.
+    private var official:Round?=null
+    private var singleId=-1L
+    val single get()=(round?.id ?: 0L)<0L
+    private fun loadRound(value:Round) {
+        cancel()
+        practice=false
+        review=null
+        lastPractice=null
+        series=0
+        aim=0.0
+        hint=""
+        club=prefs.selected(value.id) ?: if(value.hole().par==3) Club.recommend(value) else Club.DRIVER
+        round=value
+    }
+    fun startSingle(index:Int) {
+        if(index !in Bay.holes.indices || panel==Panel.FLIGHT) return
+        loadRound(Round(--singleId,holeIndex=index))
+    }
+    fun resumeOfficial() { official?.let { loadRound(it) } }
+
     fun choose(value:Club) {
         val holeId=round?.id ?: return
         club = value
-        prefs.select(holeId,value)
+        if(!single) prefs.select(holeId,value)
         hint = ""
         panel = Panel.MAP
     }
@@ -74,33 +116,33 @@ class MainActivity : ComponentActivity() {
         private set
     private var timer: Job? = null
     private var active = false
-    private var asked = false
     private var committed = false
-    private val request = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        if (allowed) ensureWalking()
-        else WalkService.error.value = "未授予计步权限，可辅助移动"
+    private val request = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { allowed ->
+        denied=stepRead !in allowed
+        if(denied) health=HealthState.DENIED else syncHealth()
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        cupAudio=CupAudio(this)
         val light = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         touch = prefs.enabled("touch") || !input.available
         left = prefs.enabled("left")
         reduced = prefs.enabled("reduced")
         lifecycleScope.launch {
+            store.walletFlow().collect { wallet=it ?: StepWallet() }
+        }
+        lifecycleScope.launch {
             store.change(-1,-1) { it }
             store.watch().collect { saved ->
                 val next = saved?.round ?: return@collect
-                if (next.stage != Stage.WALK) {
-                    asked = false
-                    WalkService.error.value = ""
-                }
+                official=next
+                if(single) return@collect
                 if (round?.id!=next.id) {
-                    club=prefs.selected(next.id) ?: if(next.holeIndex==0) Club.CHIP else Club.DRIVER
+                    club=prefs.selected(next.id) ?: if(next.hole().par==3) Club.recommend(next) else Club.DRIVER
                 }
                 round = next
-                if (panel == Panel.MAP && next.stage == Stage.WALK) ensureWalking()
             }
         }
         setContent { PocketGolf(this) }
@@ -109,48 +151,81 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         active = true
-        ensureWalking()
+        syncHealth()
     }
 
     override fun onDestroy() {
+        cupAudio.close()
         input.stop()
         super.onDestroy()
     }
 
     override fun onPause() {
         active = false
+        syncJob?.cancel()
         if (panel == Panel.SENSOR || panel == Panel.TOUCH) cancel()
         super.onPause()
     }
 
-    private fun ensureWalking() {
-        val r = round ?: return
-        if (!active || r.stage != Stage.WALK || panel != Panel.MAP) return
-        if (!provider.available) { WalkService.error.value = "设备无计步传感器"; return }
-        if (!provider.permitted) {
-            if (!asked) {
-                asked = true
-                request.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-            } else WalkService.error.value = "需要计步权限"
-            return
-        }
-        if (!WalkService.running.value && WalkService.error.value.isEmpty()) {
-            try {
-                startForegroundService(service.putExtra("round", r.id).putExtra("shot", r.shots))
-            } catch (_: RuntimeException) { WalkService.error.value = "计步服务未启动" }
+    fun syncHealth() {
+        if (!active || syncJob?.isActive==true) return
+        syncJob=lifecycleScope.launch {
+            health=HealthState.LOADING
+            health=try {
+                withContext(Dispatchers.IO) {
+                    when(HealthConnectClient.getSdkStatus(this@MainActivity)) {
+                        HealthConnectClient.SDK_AVAILABLE -> readToday(HealthConnectClient.getOrCreate(this@MainActivity),store)
+                        HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthState.INSTALL
+                        else -> HealthState.UNAVAILABLE
+                    }
+                }.let { if (it==HealthState.CONNECT && denied) HealthState.DENIED else it }
+            } catch(e:CancellationException) { throw e }
+              catch(_:SecurityException) { HealthState.DENIED }
+              catch(_:Exception) { HealthState.ERROR }
         }
     }
 
-    fun retryWalking() {
-        asked = false
-        WalkService.error.value = ""
-        ensureWalking()
+    fun healthSettings() {
+        try { startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
+        catch(_:RuntimeException) { health=HealthState.ERROR }
+    }
+
+    fun connect() {
+        when(health) {
+            HealthState.CONNECT -> try {
+                request.launch(setOf(stepRead))
+            } catch(_:RuntimeException) { health=HealthState.DENIED }
+            HealthState.INSTALL -> {
+                val pkg="com.google.android.apps.healthdata"
+                try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id=$pkg"))) }
+                catch(_:RuntimeException) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))) }
+                    catch(_:RuntimeException) { health=HealthState.ERROR }
+                }
+            }
+            HealthState.DENIED -> healthSettings()
+            HealthState.UNAVAILABLE,HealthState.LOADING -> Unit
+            else -> syncHealth()
+        }
+    }
+
+    fun privacy() = startActivity(Intent(this,HealthPrivacyActivity::class.java))
+
+    fun travel() {
+        val r=round ?: return
+        if (spending || r.stage!=Stage.WALK || panel!=Panel.MAP) return
+        spending=true
+        lifecycleScope.launch {
+            try {
+                val paid=store.spend(r.id,r.shots)
+                if (paid && active) Feedback.arrive(this@MainActivity)
+            } finally { spending=false }
+        }
     }
 
     fun assist() {
         val r = round ?: return
-        if (r.stage != Stage.WALK) return
-        stopService(service)
+        if (spending || r.stage != Stage.WALK) return
         lifecycleScope.launch {
             store.change(r.id,r.shots) {
                 if (it.stage == Stage.WALK) it.copy(stage = Stage.ARRIVED, assisted = true) else it
@@ -180,7 +255,10 @@ class MainActivity : ComponentActivity() {
             Panel.MAP -> when (r.stage) {
                 Stage.PLAY -> if (touch || prefs.enabled(lessonKey)) begin() else panel = Panel.SAFETY
                 Stage.WALK -> Unit
-                Stage.ARRIVED, Stage.WON -> lifecycleScope.launch {
+                Stage.ARRIVED, Stage.WON -> if(single) {
+                    if(r.stage==Stage.WON) startSingle(r.holeIndex)
+                    else round=r.copy(stage=Stage.PLAY)
+                } else lifecycleScope.launch {
                     store.change(r.id,r.shots) {
                         when (it.stage) {
                             Stage.ARRIVED -> it.copy(stage = Stage.PLAY)
@@ -206,11 +284,10 @@ class MainActivity : ComponentActivity() {
         if (panel == Panel.FLIGHT) return
         cancel()
         panel = Panel.PAUSE
-        stopService(service)
     }
     fun resumePlay() {
         panel = Panel.MAP
-        ensureWalking()
+        syncHealth()
     }
     fun switchMode() {
         cancel()
@@ -325,6 +402,12 @@ class MainActivity : ComponentActivity() {
             committed = true
             return
         }
+        if(single) {
+            val next=r.settle(shot,System.currentTimeMillis())
+            round=if(next.stage==Stage.WALK) next.copy(stage=Stage.ARRIVED) else next
+            committed=true
+            return
+        }
         committed = false
         lifecycleScope.launch {
             round = store.change(r.id,r.shots) { it.settle(shot,System.currentTimeMillis()) }
@@ -340,10 +423,9 @@ class MainActivity : ComponentActivity() {
             panel = Panel.REVIEW
             return
         }
-        if (round?.stage == Stage.WON) Feedback.arrive(this)
         flight = null
         aim = 0.0
         panel = Panel.MAP
-        ensureWalking()
+        if (round?.stage==Stage.WALK) syncHealth()
     }
 }

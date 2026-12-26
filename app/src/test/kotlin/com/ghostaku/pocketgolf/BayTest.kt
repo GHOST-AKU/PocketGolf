@@ -84,7 +84,7 @@ class BayTest : CanvasTest() {
                     tap(.5f)
                     waitUntil { round!!.stage==Stage.PLAY }
                 }
-                assertEquals(0,round!!.holeIndex)
+                assertEquals(3,round!!.holeIndex)
                 assertEquals(0,round!!.shots)
             }
         }

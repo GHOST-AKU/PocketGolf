@@ -3,6 +3,7 @@ package com.ghostaku.pocketgolf
 import android.graphics.RectF
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -24,7 +25,7 @@ import kotlin.math.*
 internal fun direction(r: Round): String {
     val putt = r.putt()
     val h = r.hole()
-    val vector = if (putt) h.downhill else h.wind
+    val vector = if (putt) h.slopeAt(r.pos()) else h.wind
     if (vector.length()==0.0) return "静风"
     val angle = atan2(vector.x,vector.y)-atan2(-r.x,h.length-r.y)
     val arrows="↑↗→↘↓↙←↖"
@@ -170,29 +171,32 @@ internal fun Bag(a:MainActivity,r:Round) {
 }
 
 @Composable
-internal fun Atlas(a:MainActivity,r:Round) {
-    var index by remember { mutableIntStateOf(r.holeIndex) }
-    Sheet("潮汐湾   /   三洞   PAR 12",a::cancel) {
-        Pages(index,3,{ index=it }) { i ->
+internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back:()->Unit) {
+    var compare by remember { mutableStateOf(false) }
+    Sheet("潮汐湾   /   18 洞    PAR ${Bay.par}",back) {
+        Pages(index,Bay.holes.size,select) { i ->
             val hole=Bay.holes[i]
             val art=remember(i) { Terrain.render(hole) }
+            val span by animateFloatAsState(if(compare) 560f else lensFor(hole.length).toFloat(),
+                tween(if(a.reduced) 0 else 550),label="scale")
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Label(hole.name,38,Primary,-1f,FontWeight.Bold)
-                Label("PAR ${hole.par}    /    ${hole.length.toInt()} m    /    "+direction(Round(0,holeIndex=i)),15,Accent)
+                Label(hole.district+"   ·   PAR ${hole.par}    /    ${hole.length.toInt()} m    /    "+direction(Round(0,holeIndex=i)),15,Accent)
                 Spacer(Modifier.height(15.dp))
-                Canvas(Modifier.fillMaxWidth().height(338.dp)) {
+                Canvas(Modifier.fillMaxWidth().height(338.dp).clickable { compare=!compare }) {
                     drawIntoCanvas {
                         val c=it.nativeCanvas
-                        val d=size.height*.75f
+                        val d=size.height*.75f*(hole.length/span).toFloat()
                         val base=size.height*.885f
                         val cx=size.width/2
                         c.withClip(0f,0f,size.width,size.height) {
                             translate(cx,base)
                             val scale=d/hole.length.toFloat()
                             scale(scale,scale)
-                            drawBitmap(art.bitmap,null,art.bounds,paint(WHITE).apply { isFilterBitmap=true })
+                            art.draw(this)
                         }
-                        c.ball(cx,base,14.dp.toPx())
+                        c.ruler(size.width*.25f,size.height-14.dp.toPx(),d/hole.length.toFloat(),1.dp.toPx())
+                        c.ball(cx,base,8.dp.toPx())
                         c.drawCircle(cx,base-d,6.dp.toPx(),paint(INK))
                         c.drawLine(cx,base-d,cx,base-d-28.dp.toPx(),paint(INK,2.dp.toPx()))
                         c.drawPath(android.graphics.Path().apply {
@@ -203,13 +207,14 @@ internal fun Atlas(a:MainActivity,r:Round) {
                         },paint(RED))
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Action(if(compare) "统一比例   ·   点按放大" else "按统一比例比较各洞",{ compare=!compare },Accent,14)
                 Label(hole.tactic,16,Primary)
             }
         }
         Spacer(Modifier.height(12.dp))
-        Label("水面与界外罚一杆，原位重打。走路时以现实路况为准。",13,Muted)
-        Action("继续第 ${r.holeIndex+1} 洞 · "+r.hole().name,a::cancel,Accent,19)
+        Action("单洞开打  ·  第 ${index+1} 洞",{a.startSingle(index)},Accent,19)
+        Label("单洞自由练习不扣步数，保留正式球局",13,Muted)
+        Action("继续第 ${r.holeIndex+1} 洞 · "+r.hole().name,a::cancel,Primary,15)
     }
 }
 
@@ -217,6 +222,8 @@ private fun advice(s:Shot, repeated:Boolean):String {
     val hit=s.swing.contact
     return when {
         s.lie.penalty -> "落点${s.lie.label}。正式击球会罚一杆，试试调整瞄准方向或选短一档的杆。"
+        s.cupResult==CupResult.ASSISTED -> "近洞辅助收杯。下一次试着让球更慢地经过洞心。"
+        s.cupResult==CupResult.LIP_OUT -> "擦到洞沿弹开了。缩短后摆，给球多留一点下落时间。"
         s.inCup -> "球速和方向都合适。记住这次轻摆的节奏。"
         s.lie==Lie.SAND -> "落进沙坑。换一支短杆，把落点留在坑前，或用高弹道越过它。"
         hit==null -> "点按使用球杆固定初速。手动下拉可以改变球速，对比同一支杆的不同落点。"
@@ -235,6 +242,12 @@ internal fun Review(a:MainActivity,f:Flight) {
     val s=f.shot
     Sheet(if(a.series>0) "连续试挥   /   第 ${a.series} 次" else "试挥结果   /   不计杆",{a.rehearse(false)}) {
         Label(s.club.label+"   ·   "+s.lie.label,18,Accent)
+        if (s.cupResult==CupResult.ASSISTED) {
+            val natural=remember(f) {
+                SimulationCore.shoot(f.from,s.swing,s.aim,s.touch,s.club,assist=false)
+            }
+            Label(fmt("同一杆无辅助预计距洞 %.2f m",(natural.path.last()-f.from.hole().cup).length()),16,Accent)
+        }
         Readout(fmt("%.1f",s.distance()),"m",72)
         Profile(s)
         Spacer(Modifier.height(12.dp))

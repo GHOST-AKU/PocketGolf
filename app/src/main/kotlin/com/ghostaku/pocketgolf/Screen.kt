@@ -75,7 +75,16 @@ private fun BoxScope.Header(a: MainActivity) {
                 }
             }
             Spacer(Modifier.width(6.dp))
-            Label(if (a.panel==Panel.MAP && a.round?.stage==Stage.PLAY) "潮汐湾  ⌄" else "Pocket Golf",21,Primary,-.8f,FontWeight.Bold)
+            Label(if (a.panel==Panel.MAP && a.single) "单洞  ⌄" else if (a.panel==Panel.MAP) "潮汐湾  ⌄" else "Pocket Golf",21,Primary,-.8f,FontWeight.Bold)
+        }
+        if(a.panel==Panel.MAP && a.single) {
+            Action("回正式局",a::resumeOfficial,Accent,14)
+        } else if(a.panel==Panel.MAP) {
+            Row(Modifier.weight(1f).padding(end=6.dp).height(44.dp).clickable { a.showWallet() },
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.End) {
+                Label(if(a.wallet.syncedMs==0L) "健康步数  ›" else fmt("%,d 步  ›",a.wallet.available),
+                    15,Accent,weight=FontWeight.Bold)
+            }
         }
         if (a.panel != Panel.FLIGHT) {
             val close = a.panel != Panel.MAP
@@ -112,7 +121,7 @@ private fun Settings(a: MainActivity) {
         Action("继续",a::resumePlay,size=20)
         Spacer(Modifier.height(16.dp))
         if (a.round?.stage == Stage.PLAY) {
-            Action("球场导览",a::guide,Primary)
+            Action("全场地图",a::guide,Primary)
             Action(if (a.practice) "结束试挥" else "原地试挥 · 不计杆",{ a.rehearse(!a.practice) },Primary)
             Action(if (a.touch) "改用体感" else "改用触控",a::switchMode)
             Action(if (a.left) "左手 · 切换为右手" else "右手 · 切换为左手",a::toggleHand,Primary)
@@ -130,7 +139,10 @@ private fun Settings(a: MainActivity) {
         }
         Spacer(Modifier.height(16.dp))
         Label("站稳或坐稳，双手握牢手机\n只需舒适地小幅转动身体",14,Muted)
-        Action("保存并退出",{ a.finish() },Primary)
+        if(a.single) {
+            Action("重打本洞",{a.startSingle(a.round!!.holeIndex)})
+            Action("回正式局",a::resumeOfficial,Primary)
+        } else Action("保存并退出",{ a.finish() },Primary)
     }
 }
 
@@ -156,7 +168,14 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
     ScoreLine(h,fmt("%.1f",distance),"m",flight.shot.club.label,"击球距离")
     CenterAt(h*0.35f) {
         Label(when {
-            progress.value >= 1f -> if (flight.shot.inCup) "进洞" else flight.shot.lie.label
+            flight.shot.cupResult==CupResult.ASSISTED && progress.value*points.lastIndex>=flight.contact -> "近洞辅助 · 收杯"
+            progress.value >= 1f && flight.shot.inCup -> "进洞！"
+            progress.value >= 1f && flight.shot.cupResult==CupResult.LIP_OUT -> "擦过洞沿"
+            progress.value >= 1f && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
+            progress.value >= 1f && flight.feature -> "越过洞口"
+            progress.value >= 1f -> flight.shot.lie.label
+            flight.shot.cupResult==CupResult.RIM && progress.value*points.lastIndex>=flight.contact -> "绕杯中"
+            flight.feature && progress.value*points.lastIndex>flight.approach -> "洞口特写"
             progress.value < 0.01f -> "击球"
             position.z > 0 -> "飞行中"
             else -> "滚动中"
@@ -177,14 +196,15 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
 
 @Composable
 private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?) {
-    val error by WalkService.error.collectAsState()
+    val available=a.wallet.available
     val playing = !walk && a.panel == Panel.MAP
     val number = when {
         walk -> remember(r) { r.leg().remaining.toString() }
+        r.distance()<1 -> fmt("%.0f",r.distance()*100)
         r.shots == 0 || r.distance()>=100 -> r.distance().roundToInt().toString()
         else -> fmt("%.1f", r.distance())
     }
-    ScoreLine(h,number,if (walk) "步" else "m",
+    ScoreLine(h,number,if (walk) "步" else if (r.distance()<1) "cm" else "m",
         if (walk) "距球位" else fmt("%02d  %s",r.holeIndex+1,if(r.shots==0) r.hole().name else r.lie().label),
         if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  第 ${r.shots+1} 杆")
     if (playing) {
@@ -195,10 +215,12 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             a.hint.isNotBlank() -> a.hint
             a.practice && !a.touch -> "点白球连续试挥  ·  不计杆"
             a.practice -> "点白球试挥  ·  不计杆"
+            offer && suggested==Club.PUTTER -> "当前${a.club.label}   ·   换推杆  ›"
             offer -> "建议换${suggested.label}  ›"
             r.penalty.isNotEmpty() && a.aim==0.0 -> r.penalty+"罚 1 杆，原位重打"
             forecast?.lie?.penalty==true -> "预计${forecast.lie.label}  ·  滑动调整"
             a.aim != 0.0 -> fmt("瞄准  %+.1f°",Math.toDegrees(a.aim))
+            a.club==Club.PUTTER && a.touch -> "点白球准备  ·  下拉控制推距"
             a.club==Club.PUTTER -> "点白球轻推  ·  小幅后摆"
             else -> "轻触白球准备"
         }
@@ -230,14 +252,23 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             Action(if (a.practice) "结束试挥" else "试挥 · 不计杆",{ a.rehearse(!a.practice) },Accent,14)
         }
     } else if (walk) {
-        CenterAt(h*0.35f) {
-            Label(error.ifEmpty { "收起手机，安心步行" },20,Primary,-.5f,FontWeight.Bold)
-            val last = a.review?.takeIf { it.shot.roundId==r.id && it.shot.number==r.shots }?.shot
-            Label(last?.let { fmt("落在%s   ·   首落 %.1f m   ·   滚动 %.1f m",it.lie.label,it.carry,it.roll) }
-                ?: "无需按现实方向行走",13,Muted)
+        val price=remember(r) { r.leg().remaining }
+        val enough=price<=available
+        val ready=a.health==HealthState.READY
+        CenterAt(h*0.348f) {
+            Label(when {
+                enough -> fmt("可用 %,d 步    /    抵达后剩 %,d 步",available,available-price)
+                ready -> fmt("可用 %,d 步    ·    还差 %,d 步",available,price-available)
+                else -> "用今天走过的步数前往球位"
+            },17,Primary,-.4f,FontWeight.Bold)
+            Label(if (enough) "按球道路线扣步  ·  每步 0.65 米"
+                else if(ready) "可以关闭游戏，走够后再回来" else "点右上角查看健康连接和余额",13,Muted)
         }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=5.dp)) {
-            if (error.isNotEmpty()) Action("重试计步",a::retryWalking)
+        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=5.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            if(enough) Action(if(a.spending) "前往球位…" else "用 $price 步前往  →",a::travel,Accent,17)
+            else if (ready) Action("刷新步数",a::syncHealth)
+            else Action("查看步数",a::showWallet)
             Action("辅助移动 · 不计步",a::assist,Muted,13)
         }
     }
@@ -256,11 +287,17 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     val rejected = m.phase == Phase.REJECTED
     val touch = a.panel == Panel.TOUCH
     val ink = Primary
+    val rolling=touch && ready && a.club==Club.PUTTER
+    val sample=if(rolling) remember(a.round,a.aim,a.power) {
+        val effort=if(a.power>0) a.power else Club.PUTTER.reference
+        SimulationCore.shoot(a.round!!,SwingResult(true,1.0,effort),a.aim,true,Club.PUTTER)
+    } else null
     val title = when {
         a.practice && !touch && a.series>0 -> fmt("%.1f m",a.lastPractice!!.distance())
         rejected -> "再试一杆"
         m.phase == Phase.STILL -> "握稳手机"
         !ready -> "对准圆环"
+        sample!=null && a.power>0 -> fmt("约 %.2f m",sample.distance())
         touch && a.power > 0 -> fmt("%.0f %%",a.power*100)
         touch -> "下拉后松开"
         m.phase == Phase.BACK -> "沿弧线下挥"
@@ -285,6 +322,13 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
             a.practice && !touch && a.series>0 -> "继续来回挥杆，或回看上一球"
             rejected -> m.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
+            sample!=null && a.power>0 -> when {
+                sample.cupResult==CupResult.ASSISTED -> "可辅助收杯  ·  松开轻推"
+                sample.inCup -> "球路对准  ·  松开轻推"
+                sample.distance()>a.round!!.distance() -> "可能推过  ·  往回收一点"
+                else -> fmt("距洞 %.2f m  ·  下拉调整",a.round!!.distance())
+            }
+            sample!=null -> fmt("距洞 %.2f m  ·  下拉调推距",a.round!!.distance())
             touch -> fmt("下拉调力度  ·  点球固定 %.0f%%",a.club.reference*100)
             m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
             !ready -> "保持握姿，等到轻震"
@@ -293,7 +337,8 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
         }
         Label(help,19,ink,-.4f,FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Label(if (rejected) "轻触白球重新准备" else if (touch) "也可点白球完成当前动作" else if (ready) "连贯挥完，听击球声" else "握姿不限，停稳后自动记录起点",13,ink.copy(alpha=.77f))
+        Label(if (rejected) "轻触白球重新准备" else if(sample!=null) fmt("点按固定 51%%   /   下拉 %.0f%%",a.power*100)
+            else if (touch) "也可点白球完成当前动作" else if (ready) "连贯挥完，听击球声" else "握姿不限，停稳后自动记录起点",13,ink.copy(alpha=.77f))
     }
     if (!touch) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) {
         Row {
@@ -308,30 +353,37 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
 private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
     val won = r.stage == Stage.WON
     Column(Modifier.align(Alignment.CenterStart).offset(y=-h*.273f).padding(horizontal=24.dp)) {
-        Label(if (won) "0${r.holeIndex+1}  ${r.hole().name}    /    PAR ${r.hole().par}" else "已到达球位  /  ${r.lie().label}",15,Primary,0f,FontWeight.Bold)
+        Label(if (won) fmt("%02d  %s    /    PAR %d",r.holeIndex+1,r.hole().name,r.hole().par) else "第 ${r.holeIndex+1} 洞  /  ${r.lie().label}",15,Primary,0f,FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Label(if (won) "进洞！" else "停稳后击球",if (won) 68 else 44,Primary,-2f,FontWeight.Bold)
+        if(!won) Label("已到球位",44,Primary,-2f,FontWeight.Bold)
     }
+    if(won) WinTitle(a,r,h,a.review?.takeIf { it.from.id==r.id })
     val last = r.holeIndex==Bay.holes.lastIndex
     val next = when {
         !won -> "查看下一杆"
-        last -> "重新开始三洞"
+        a.single -> "重打本洞"
+        last -> "再打 18 洞"
         else -> "下一洞  ·  "+Bay.holes[r.holeIndex+1].name
     }
     HitTarget(0.dp,next,a::action)
-    CenterAt(h*0.205f) {
-        if (won) {
+    CenterAt(h*(if(won) .264f else .205f)) {
+        if(a.single) {
+            Label("单洞练习   /   第 ${r.holeIndex+1} 洞   ·   ${r.shots} 杆",17,weight=FontWeight.Bold)
+            Action("选择其他球洞  ↗",a::guide,Primary,17)
+        } else if (won) {
             val seconds = ((r.finish-r.since)/1000).coerceAtLeast(0)
             Label(fmt("%d 杆     %d 步     %02d:%02d",r.shots,r.steps,seconds/60,seconds%60),23,Primary,-.6f,FontWeight.Bold)
             val total = r.scores().sum()
             val par = Bay.holes.take(r.holeIndex+1).sumOf { it.par }
             Label(fmt("累计 %d 杆  (%+d)   ·   %d 步",total,total-par,r.previousSteps+r.steps),15)
-            if (last) Label("三洞完成     "+r.scores().joinToString("    /    ")+" 杆",15,weight=FontWeight.Bold)
+            if (last) Label("前九  ${r.scores().take(9).sum()} 杆    /    后九  ${r.scores().drop(9).sum()} 杆",15,weight=FontWeight.Bold)
+            else if (r.holeIndex==8) Label("前九洞完成  ·  标准杆 36",15,weight=FontWeight.Bold)
             if (r.penalties>0) Label("本洞含 ${r.penalties} 杆罚杆",13)
             if (r.previousAid && !r.touched && !r.assisted) Label("此前球洞使用过辅助",13)
             if (r.assisted || r.touched) Label(listOfNotNull(if (r.touched) "触控击球" else null,
                 if (r.assisted) "辅助移动不计步" else null).joinToString("  ·  "),13,Primary)
         }
+        if (!won && !a.single) Label(fmt("步数余额  %,d",a.wallet.available),16,weight=FontWeight.Bold)
         Action(next,a::action,Primary,18)
     }
 }
@@ -369,26 +421,22 @@ fun PocketGolf(a: MainActivity) {
             SwingResult(true,1.0,a.club.reference),a.aim,true,a.club)
         else null
     }
-    val route = remember(current.id,current.shots) { if (walk) current.route() else emptyList() }
+    val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
     val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
     val t = remember(flight) { Animatable(0f) }
     LaunchedEffect(flight) {
         if (flight != null) {
             if (flight.shot.inCup) finalShot = flight
-            val duration = if (flight.shot.touch) 1760 else flight.shot.playbackMillis
-            t.animateTo(1f,tween(if (a.reduced) 80 else duration,
-                delayMillis = if (a.reduced || !flight.shot.touch) 0 else 260, easing=LinearEasing))
-            delay(if (a.reduced) 0 else 280)
+            flight.replay(a,t)
             a.landed()
         }
     }
     val reveal = animateFloatAsState(if (motion) 1f else 0f,tween(if (a.reduced) 0 else 370),label="lens")
     val green = animateFloatAsState(if (armed) 1f else 0f,tween(if (a.reduced) 0 else 300),label="lock")
-    val arrival = animateFloatAsState(if (done) 1f else 0f,tween(if (a.reduced) 0 else 530),label="arrive")
-    val close = animateFloatAsState(if (current.stage == Stage.PLAY) 1f else 0f,tween(if (a.reduced) 0 else 650),label="green")
+    val arrival = animateFloatAsState(if (done) 1f else 0f,tween(if (a.reduced) 0 else 530,delayMillis=if(!a.reduced && current.stage==Stage.ARRIVED) 1060 else 0),label="arrive")
     val required = remember(route) { WalkLeg(route.zipWithNext { a,b -> (b-a).length() }.sum()).required }
     val progress = animateFloatAsState(if (done) 1f else if (walk) current.credit.toFloat()/required.coerceAtLeast(1) else 0f,
-        tween(if (a.reduced) 0 else 320),label="walk")
+        tween(if (a.reduced) 0 else 1020),label="walk")
     val pulse = if (!a.reduced && !done && (mode==Panel.MAP || motion))
         rememberInfiniteTransition(label="pulse").animateFloat(0f,1f,
             infiniteRepeatable(tween(2200,easing=LinearEasing)),label="halo") else remember { mutableFloatStateOf(0f) }
@@ -433,12 +481,13 @@ fun PocketGolf(a: MainActivity) {
                     val win = current.stage == Stage.WON
                     if (win) {
                         if (arrival.value < 1f) finalShot?.let {
-                            c.course(terrain,w,height,it.from,0f,pulse.value,it,1f,1f,0f,0f)
+                            c.course(terrain,w,height,it.from,0f,pulse.value,it,1f,0f,0f)
                         }
-                        c.drawCircle(w/2,height*0.324f,height*arrival.value,paint(LOCK))
+                        c.drawCircle(w/2,height*.515f,height*arrival.value,paint(LOCK))
+                        if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
                     } else if (lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,close.value,progress.value,arrival.value,forecast,route)
+                            flight,t.value,progress.value,arrival.value,forecast,route)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -453,10 +502,12 @@ fun PocketGolf(a: MainActivity) {
                     }
                     if (done) {
                         if (arrival.value >= 1f) c.drawColor(LOCK.toInt())
-                        val pop = arrival.value
-                        c.drawCircle(w/2,height/2,69f*pop,paint(0x89ffffff,1f))
-                        c.drawCircle(w/2,height/2,81f*pop,paint(0x45ffffff,1f))
-                        c.ball(w/2,height/2,42f*pop)
+                        if(!win) {
+                            val pop = arrival.value
+                            c.drawCircle(w/2,height/2,69f*pop,paint(0x89ffffff,1f))
+                            c.drawCircle(w/2,height/2,81f*pop,paint(0x45ffffff,1f))
+                            c.ball(w/2,height/2,42f*pop)
+                        }
                     }
                 }
             }
@@ -473,6 +524,7 @@ fun PocketGolf(a: MainActivity) {
         if (mode == Panel.PAUSE) Settings(a)
         if (mode == Panel.BAG) Bag(a,r)
         if (mode == Panel.GUIDE) Atlas(a,r)
+        if (mode == Panel.WALLET) StepBalance(a,r)
         if (mode == Panel.REVIEW) Review(a,a.review!!)
     }
 }

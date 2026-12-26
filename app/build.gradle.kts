@@ -6,13 +6,13 @@ plugins {
 }
 android {
     namespace = "com.ghostaku.pocketgolf"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.ghostaku.pocketgolf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.9.0"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -24,6 +24,7 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation(project(":core"))
+    implementation("androidx.health.connect:connect-client:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.foundation:foundation")
