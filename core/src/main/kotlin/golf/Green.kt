@@ -5,42 +5,49 @@ import kotlin.math.*
 const val BALL_RADIUS = .021335
 const val CUP_RADIUS = .054
 
-// A local break lives in hole coordinates. The green overlay and roll integrator
-// both query this field. Leave the opening lesson's straight line undisturbed.
-fun Hole.slopeAt(p:V):V {
-    if (length==30.0) return downhill
-    val d=p-cup
-    val deflection=when (length.toInt()%4) {
-        0 -> V(.009*sin(d.y*.39), .003*sin(d.x*.3))
-        1 -> V(-.008*tanh(d.x/4),.006*sin(d.y*.55))
-        2 -> V(.007*sin((d.x+d.y)*.42),.007*sin((d.x+d.y)*.42))
-        else -> V(.008*sin(d.x*.37),-.007*sin(d.y*.51))
-    }
-    return downhill+deflection
+// Positive relief creates a ridge through the pin, negative a swale.
+// Coordinates and span in metres. Both roll and the putting grid use -grad(h).
+data class GreenContour(val degrees:Double, val relief:Double, val span:Double) {
+    private val axis=V(cos(Math.toRadians(degrees)),sin(Math.toRadians(degrees)))
+    init { require(span>0) }
+    fun height(d:V)=relief*span*(cos((axis dot d)/span)-1)
+    fun downhill(d:V)=axis*(relief*sin((axis dot d)/span))
 }
 
-enum class CupResult { NONE, DIRECT, RIM, LIP_OUT }
+fun Hole.slopeAt(p:V)=downhill+contour.downhill(p-cup)
 
-// Passive assistance is confined to the last few centimetres of ground roll.
-// No flag position or distance is passed to the launch model.
+enum class CupResult { NONE, DIRECT, RIM, LIP_OUT, ASSISTED }
+
+private object ArcadeAssist {
+    fun catches(speed:Double, miss:Double):Boolean {
+        // A dead-weight putt can miss by 16 cm. At pace only a central hit qualifies.
+        val reach=.16-.13*(speed/2.65).coerceIn(0.0,1.0)
+        return speed<=2.65 && miss<=reach
+    }
+}
+
 internal object Cup {
-    fun result(delta:V,velocity:V,travel:Double):CupResult {
+    // Approximate a capture by the time available to fall one ball radius.
+    private val dropSeconds=sqrt(2*BALL_RADIUS/9.81)
+
+    fun result(delta:V,velocity:V,travel:Double,assist:Boolean):CupResult {
         val distance=delta.length()
-        if(distance>.22) return CupResult.NONE
         val speed=velocity.length()
-        val along=delta dot velocity.unit()
-        if(along<0 && distance>CUP_RADIUS) return CupResult.NONE
-        val miss=abs((delta cross velocity.unit()).z)
-        val slow=(1-speed/2.65).coerceIn(0.0,1.0)
-        val reach=CUP_RADIUS+.145*slow-.024*(1-slow).pow(5)
-        // A centre strike can carry speed. A glancing one needs more time
-        // above the opening. Test along the segment, not just at its end.
-        if(speed<=2.65 && miss<=reach &&
-            along<=sqrt(max(0.0,reach*reach-miss*miss))+travel &&
-            (speed>.015 || distance<=reach)) {
-            return if(miss<=.038) CupResult.DIRECT else CupResult.RIM
+        if (speed==0.0) return if(distance<=CUP_RADIUS) CupResult.DIRECT else CupResult.NONE
+        val direction=velocity.unit()
+        val along=delta dot direction
+        if(along<0) return CupResult.NONE
+        val miss=abs((delta cross direction).z)
+        if(miss<CUP_RADIUS) {
+            val halfChord=sqrt(CUP_RADIUS*CUP_RADIUS-miss*miss)
+            if(along<=halfChord+travel && speed*dropSeconds<=2*halfChord)
+                return if(miss<=.038) CupResult.DIRECT else CupResult.RIM
         }
-        if (speed in .7..3.25 && miss in 0.034..0.083 && along in 0.0..travel)
+        // Wait for closest approach or the final rolling tick. Never steer the ball.
+        if(assist && (along<=travel || speed<.015) &&
+            ArcadeAssist.catches(speed,if(along<=travel) miss else distance))
+            return CupResult.ASSISTED
+        if(speed in .7..3.25 && miss in .034..(CUP_RADIUS+BALL_RADIUS) && along<=travel)
             return CupResult.LIP_OUT
         return CupResult.NONE
     }

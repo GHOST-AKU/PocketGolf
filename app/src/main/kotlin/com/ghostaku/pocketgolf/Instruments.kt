@@ -273,6 +273,18 @@ internal fun Canvas.course(
             drawPath(trail,paint(BLUE,2.1f))
         }
         restore()
+        // Mark the transition from simulated roll to the finish animation.
+        // Natural cups send a ripple out. A save closes a blue ring around the ball.
+        if(flight.shot.inCup && frame>flight.contact && frame<points.lastIndex) {
+            val f=(frame-flight.contact)/(points.lastIndex-flight.contact)
+            val saved=flight.shot.cupResult==CupResult.ASSISTED
+            val scale=if(saved) 1f-f else f
+            val reach=if(saved) (points[flight.contact]-hole.cup).length().toFloat()*length else cupRadius*2
+            val ring=paint(if(saved) BLUE else WHITE,2.4f).apply {
+                alpha=(230*sin(PI*f)).roundToInt().coerceIn(0,255)
+            }
+            drawCircle(px,py,cupRadius+scale*reach,ring)
+        }
         val sink=if(flight.shot.inCup) ease((frame-flight.shot.cupIndex)/
             (points.lastIndex-flight.shot.cupIndex).coerceAtLeast(1)*2.5f-1.5f) else 0f
         val radius=(if(putt) ballRadius else 8+min(10f,z*1.8f)+21*(1-t*7).coerceAtLeast(0f))*(1-sink)

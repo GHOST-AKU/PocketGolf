@@ -57,7 +57,7 @@ data class Launch(val speed: Double, val elevation: Double, val offset: Double, 
 data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
                 val touch: Boolean, val launch: Launch, val club: Club, val lie: Lie,
                 val carry: Double, val roll: Double, val swing: SwingResult,
-                val cupResult:CupResult=CupResult.NONE,val cupIndex:Int=-1) {
+                val cupResult:CupResult=CupResult.NONE,val cupIndex:Int=-1,val aim:Double=0.0) {
     val playbackMillis get() = ((path.size-1)*1000/120).coerceIn(700,4800)
     fun distance() = (path.last()-path.first()).length()
 }
@@ -106,7 +106,7 @@ object SimulationCore {
         return (magnus.unit()*lift-air.unit()*drag)*(AIR*speed*speed)-V(z=G)
     }
 
-    fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean, club:Club): Shot {
+    fun shoot(r: Round, swing: SwingResult, aim: Double, touch: Boolean, club:Club, assist:Boolean=true): Shot {
         require(r.stage == Stage.PLAY && swing.valid)
         val hole = r.hole()
         val target = atan2(-r.x,hole.length-r.y) + aim.coerceIn(-1.25,1.25)
@@ -166,14 +166,9 @@ object SimulationCore {
                 val gap=hole.cup-prev
                 if(ground==Lie.GREEN && gap.length()<.36 && cupResult==CupResult.NONE) {
                     val speed=v.length()
-                    if (speed<1.75 && (v dot gap)>0) {
-                        val n=v.unit()
-                        val across=gap-n*(gap dot n)
-                        v=(v+across*(DT*17*(1-speed/1.75))).unit()*speed
-                    }
-                    cupResult=Cup.result(gap,v,v.length()*DT)
+                    cupResult=Cup.result(gap,v,speed*DT,assist)
                     when(cupResult) {
-                        CupResult.DIRECT,CupResult.RIM -> {
+                        CupResult.DIRECT,CupResult.RIM,CupResult.ASSISTED -> {
                             cupIndex=path.lastIndex
                             roll+=Cup.finish(path,hole.cup,prev,v,cupResult==CupResult.RIM)
                             captured=true
@@ -193,6 +188,6 @@ object SimulationCore {
             }
             path.add(p)
         }
-        return Shot(r.id,r.shots+1,path,captured,touch,launch,club,hole.lie(path.last()),carry ?: 0.0,roll,if (touch) swing.copy(power=swing.power.coerceIn(0.0,1.0)) else swing,cupResult,cupIndex)
+        return Shot(r.id,r.shots+1,path,captured,touch,launch,club,hole.lie(path.last()),carry ?: 0.0,roll,if (touch) swing.copy(power=swing.power.coerceIn(0.0,1.0)) else swing,cupResult,cupIndex,aim)
     }
 }

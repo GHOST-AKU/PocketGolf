@@ -10,7 +10,7 @@ See PRD §§4–6, 10 for normative details. Android Kotlin + Compose + native C
 
 ## Single-hole prototype decisions
 
-Android 8+ (API 26), compile/target 35, JDK 17, Gradle 8.11.1, AGP 8.9.1, Kotlin/Compose compiler 2.1.10, Compose BOM 2025.04.01, Activity 1.10.1, KSP 2.1.10-1.0.31 and Room 2.7.1. The JVM :core owns recognition, the single-hole model and step reconciliation. :app owns Android IO, Room and Compose. Implement P0 first, then the requested 30 m teaching hole and only its walking and recovery dependencies. For this prototype full-screen play supersedes PRD §9 tabs. Club selection is automatic. No cloud or account.
+Android 8+ (API 26), compile 36, target 35, JDK 17, Gradle 8.11.1, AGP 8.9.1, Kotlin/Compose compiler 2.1.10, Compose BOM 2025.04.01, Activity 1.10.1, KSP 2.1.10-1.0.31 and Room 2.7.1. The JVM :core owns recognition, the single-hole model and step reconciliation. :app owns Android IO, Room and Compose. Implement P0 first, then the requested 30 m teaching hole and only its walking and recovery dependencies. For this prototype full-screen play supersedes PRD §9 tabs. Club selection is automatic. No cloud or account.
 
 ## Motion revision 0.2
 
@@ -42,4 +42,12 @@ A regular shot latches once. Practice keeps the same reference and can use a fol
 
 The selected club is stored locally against the current hole id. Range influences suggestions only. The launch function accepts the club, lie, swing and input mode. A touch tap and the guide use the club's fixed reference fraction. Virtual impact pace, arc, misalignment, eccentricity and lie determine capped launch speed. Loft and estimated spin depend on the club and swing. These are game parameters and have not been calibrated against a launch monitor.
 
-The 120 Hz trajectory uses midpoint integration, quadratic drag relative to wind, decaying spin and Magnus lift. Ground impacts resolve normal restitution and tangential slip with a friction limit. Rolling accounts for slope and the surface. A rolling segment passing within 54 mm of the cup centre can drop at up to 1.25 m/s. A fast putt can overrun the hole. The course uses constant wind and simplified grade. PhysicsTest covers range independence and cup overrun. FreeGripTest covers mounting invariance, changes of plane, repeated takeaways and alternating passes.
+The 120 Hz trajectory uses midpoint integration, quadratic drag relative to wind, decaying spin and Magnus lift. Ground impacts resolve normal restitution and tangential slip with a friction limit. Rolling accounts for slope and the surface. See the 0.9 capture rules below. A fast putt can overrun the hole. The course uses constant wind and simplified grade. PhysicsTest covers range independence and cup overrun. FreeGripTest covers mounting invariance, changes of plane, repeated takeaways and alternating passes.
+
+## Green play in 0.9
+
+The player should be able to learn a repeatable stroke while still enjoying a close miss. Launch remains independent of pin distance. The first three holes have constant slopes. Holes 4–18 each specify a ridge or swale by orientation, signed grade amplitude and span in metres. The mesh and rolling solver sample the negative gradient of the same height profile. Airborne collision still uses the base plane.
+
+1. On the green, compare time over the cup chord against free fall through one ball radius. A centre pass gives approximately 1.64 m/s of natural capture speed, with less time for glancing hits. This approximates a real cup. The rim animation is authored.
+2. On closest approach or at rest, a separate assist accepts a miss of up to 16 cm from centre at low speed, tapering to 3 cm at 2.65 m/s. It cannot turn a rolling ball, rescue a receding ball or affect a flight. Faster edge contacts can deflect. The thresholds are game tuning values.
+3. Both outcomes count the same. A white ripple marks natural capture and a closing blue ring marks assistance. Practice replays an assisted stroke from its original round, aim, club and swing with assistance disabled to estimate the remaining distance. This comparison does not advance the round or spend steps.

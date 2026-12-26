@@ -168,6 +168,7 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
     ScoreLine(h,fmt("%.1f",distance),"m",flight.shot.club.label,"击球距离")
     CenterAt(h*0.35f) {
         Label(when {
+            flight.shot.cupResult==CupResult.ASSISTED && progress.value*points.lastIndex>=flight.contact -> "近洞辅助 · 收杯"
             progress.value >= 1f && flight.shot.inCup -> "进洞！"
             progress.value >= 1f && flight.shot.cupResult==CupResult.LIP_OUT -> "擦过洞沿"
             progress.value >= 1f && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
@@ -322,6 +323,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
             rejected -> m.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
             sample!=null && a.power>0 -> when {
+                sample.cupResult==CupResult.ASSISTED -> "可辅助收杯  ·  松开轻推"
                 sample.inCup -> "球路对准  ·  松开轻推"
                 sample.distance()>a.round!!.distance() -> "可能推过  ·  往回收一点"
                 else -> fmt("距洞 %.2f m  ·  下拉调整",a.round!!.distance())

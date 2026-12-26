@@ -222,6 +222,8 @@ private fun advice(s:Shot, repeated:Boolean):String {
     val hit=s.swing.contact
     return when {
         s.lie.penalty -> "落点${s.lie.label}。正式击球会罚一杆，试试调整瞄准方向或选短一档的杆。"
+        s.cupResult==CupResult.ASSISTED -> "近洞辅助收杯。下一次试着让球更慢地经过洞心。"
+        s.cupResult==CupResult.LIP_OUT -> "擦到洞沿弹开了。缩短后摆，给球多留一点下落时间。"
         s.inCup -> "球速和方向都合适。记住这次轻摆的节奏。"
         s.lie==Lie.SAND -> "落进沙坑。换一支短杆，把落点留在坑前，或用高弹道越过它。"
         hit==null -> "点按使用球杆固定初速。手动下拉可以改变球速，对比同一支杆的不同落点。"
@@ -240,6 +242,12 @@ internal fun Review(a:MainActivity,f:Flight) {
     val s=f.shot
     Sheet(if(a.series>0) "连续试挥   /   第 ${a.series} 次" else "试挥结果   /   不计杆",{a.rehearse(false)}) {
         Label(s.club.label+"   ·   "+s.lie.label,18,Accent)
+        if (s.cupResult==CupResult.ASSISTED) {
+            val natural=remember(f) {
+                SimulationCore.shoot(f.from,s.swing,s.aim,s.touch,s.club,assist=false)
+            }
+            Label(fmt("同一杆无辅助预计距洞 %.2f m",(natural.path.last()-f.from.hole().cup).length()),16,Accent)
+        }
         Readout(fmt("%.1f",s.distance()),"m",72)
         Profile(s)
         Spacer(Modifier.height(12.dp))

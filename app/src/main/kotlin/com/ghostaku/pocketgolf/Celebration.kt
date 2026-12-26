@@ -80,10 +80,12 @@ internal fun BoxScope.WinTitle(a:MainActivity,r:Round,h:androidx.compose.ui.unit
         else -> "IN THE CUP"
     }
     val highlight=when {
+        flight?.shot?.cupResult==CupResult.ASSISTED -> "近洞辅助 · 收杯"
         r.shots==1 -> "一杆进洞"
         flight?.chipIn==true -> "直接切入"
         flight?.longPutt==true -> fmt("%.1f 米长推进洞",flight.shot.distance())
         flight?.shot?.cupResult==CupResult.RIM -> "绕杯入洞"
+        flight?.shot?.cupResult==CupResult.DIRECT && flight.shot.club==Club.PUTTER -> "精准推入"
         relative == -1 -> "小鸟球"
         relative == -2 -> "老鹰球"
         relative==0 -> "标准杆"
