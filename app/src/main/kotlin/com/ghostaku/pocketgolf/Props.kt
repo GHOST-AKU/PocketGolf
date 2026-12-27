@@ -25,7 +25,7 @@ internal class Props(hole:Hole) {
         hole.world(o.origin.copy(x=o.origin.x+h*.46,y=o.origin.y-h*.36,z=0.0))
     }
 
-    fun draw(canvas:Canvas,camera:MapCamera,w:Float,h:Float) {
+    fun draw(canvas:Canvas,camera:MapCamera,w:Float,h:Float,shadowsOnly:Boolean=false) {
         val m=camera.scale
         if(camera.heading!=bearing) {
             ordered.sortWith { p,q -> camera.forward(q.origin).compareTo(camera.forward(p.origin)) }
@@ -48,6 +48,7 @@ internal class Props(hole:Hole) {
             shadow.strokeCap=Paint.Cap.ROUND
             canvas.drawLine(camera.x(o.origin),camera.y(o.origin),x,y,shadow)
         }
+        if(shadowsOnly) return
         for(o in ordered) {
             val x=camera.x(o.origin)
             val y=camera.y(o.origin)

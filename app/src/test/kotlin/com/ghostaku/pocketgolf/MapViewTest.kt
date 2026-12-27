@@ -41,6 +41,8 @@ class ProjectionTest {
                 assertEquals(624-p.y*s,view.y(p).toDouble(),.0001)
                 assertEquals(view.y(p),view.y(p.copy(z=p.z+50)),0f)
             }
+            val low=teeView(h,at,0.0,s,195f,624f,1f,390f)
+            assertTrue(low.lens(0.0,0.0,0.0)>low.lens(0.0,h.length,0.0))
             var previous=view.y(h.world(h.cup))
             for(i in 1..100) {
                 val oblique=teeView(h,at,0.0,s,195f,624f,i*.01f,390f)
@@ -137,7 +139,7 @@ class MapViewTest:CanvasTest() {
                 advance(400)
                 capture("isle-guide")
                 tap(.414f)
-                advance(760)
+                repeat(24) { advance(34) }
                 tap(.748f,.644f)
                 capture("isle-guide-3d")
                 cancel()
@@ -216,9 +218,14 @@ class MapPreviewTest:CanvasTest() {
                 }
                 play(6,true)
                 assertEquals(Lie.GREEN,round!!.lie())
-                play(8,false)
+                play(8,true)
                 assertEquals(ImpactKind.SAIL,review!!.shot.impacts.first().kind)
                 assertEquals(1,round!!.shots)
+                startSingle(16)
+                advance(500)
+                record(24)
+                tap(.684f,.87f)
+                record(60)
                 b.recycle()
             }
         }

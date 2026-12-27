@@ -212,7 +212,7 @@ internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back
                                     art.draw(this,cam,w,h)
                                     c.ruler(w*.25f,h-18f,cam.scale)
                                     c.ball(cam.anchorX,cam.anchorY,8f)
-                                    c.pin(cam.x(hole.cup),cam.y(hole.world(hole.cup)),false,0f,4f)
+                                    c.pin(cam.x(hole.world(hole.cup)),cam.y(hole.world(hole.cup)),false,0f,4f)
                                     if(station>=0) {
                                         val selected=section.samples[station]
                                         val x=cam.x(selected)

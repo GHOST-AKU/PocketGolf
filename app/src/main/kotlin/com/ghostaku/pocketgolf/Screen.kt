@@ -176,7 +176,7 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
             progress.value >= 1f && flight.shot.inCup -> "进洞！"
             progress.value >= 1f && flight.shot.cupResult==CupResult.LIP_OUT -> "擦过洞沿"
             progress.value >= 1f && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
-            progress.value >= 1f && flight.feature -> "越过洞口"
+            progress.value >= 1f && flight.feature -> "错过洞口"
             progress.value >= 1f -> flight.shot.lie.label
             impact!=null -> impact.message()
             flight.shot.cupResult==CupResult.RIM && progress.value*points.lastIndex>=flight.contact -> "绕杯中"

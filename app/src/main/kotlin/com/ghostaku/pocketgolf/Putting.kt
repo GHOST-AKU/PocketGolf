@@ -5,10 +5,12 @@ import androidx.core.graphics.withSave
 import golf.*
 import kotlin.math.*
 
+internal fun puttingScale(pixelsPerMetre:Float)=max(pixelsPerMetre,(3.8/BALL_RADIUS).toFloat())
+
 // The mesh is anchored in metres to the cup. Its arrows sample the same slope
 // function as the integrator, so the player can read a break before the putt.
 internal fun Canvas.greenMesh(hole:Hole, cam:MapCamera,w:Float,h:Float,pulse:Float) {
-    val px=cam.x(hole.cup)
+    val px=cam.x(hole.world(hole.cup))
     val py=cam.y(hole.world(hole.cup))
     val ppm=cam.scale
     if(ppm<10f || px !in -w..w*2 || py !in -h..h*2) return
@@ -40,8 +42,8 @@ internal fun Canvas.greenMesh(hole:Hole, cam:MapCamera,w:Float,h:Float,pulse:Flo
                     val x=(if(axis==0) i else j)*spacing
                     val y=hole.length+(if(axis==0) j else i)*spacing
                     val z=if(cam.pitch==0.0) 0.0 else hole.height(x,y)
-                    if(j==-steps) line.moveTo(cam.x(x,y),cam.y(x,y,z))
-                    else line.lineTo(cam.x(x,y),cam.y(x,y,z))
+                    if(j==-steps) line.moveTo(cam.x(x,y,z),cam.y(x,y,z))
+                    else line.lineTo(cam.x(x,y,z),cam.y(x,y,z))
                 }
                 drawPath(line,ink)
             }
@@ -51,9 +53,9 @@ internal fun Canvas.greenMesh(hole:Hole, cam:MapCamera,w:Float,h:Float,pulse:Flo
         for (i in -n until n) for(j in -m until m) {
             if((i+j)%2!=0) continue
             val p=V((i+.5)*spacing,hole.length+(j+.5)*spacing)
-            val x=cam.x(p)
-            if(x !in -12f..w+12) continue
             val world=hole.world(p)
+            val x=cam.x(world)
+            if(x !in -12f..w+12) continue
             val y=cam.y(world)
             if(y !in h*.2f..h*.84f) continue
             val slope=hole.slopeAt(p)

@@ -270,8 +270,17 @@ class Terrain private constructor(private val hole:Hole) {
         var height=0f
     }
     private var still:Still?=null
+    private val scene by lazy(LazyThreadSafetyMode.NONE) {
+        PerspectiveScene(hole) { canvas,cam,width,height ->
+            render(canvas,cam,width,height,diffuse=true)
+        }
+    }
 
     internal fun draw(c:Canvas,camera:MapCamera,w:Float,h:Float,stationary:Boolean=false) {
+        if(camera.pitch>0) {
+            scene.draw(c,camera,w,h,h<1.6f*w)
+            return
+        }
         if(stationary && c.isHardwareAccelerated && Build.VERSION.SDK_INT>=29) {
             val layer=still ?: Still().also { still=it }
             val node=layer.node
@@ -287,7 +296,7 @@ class Terrain private constructor(private val hole:Hole) {
         } else render(c,camera,w,h)
     }
 
-    private fun render(c:Canvas,camera:MapCamera,w:Float,h:Float) {
+    private fun render(c:Canvas,camera:MapCamera,w:Float,h:Float,diffuse:Boolean=false) {
         fill.color=color.sea.toInt()
         c.drawRect(0f,0f,w,h,fill)
         fun layers(items:List<Draped>) {
@@ -308,7 +317,7 @@ class Terrain private constructor(private val hole:Hole) {
         // samples at the coast so neither can paint over open water.
         c.withClip(path) {
             layers(turf)
-            mesh.draw(this,camera)
+            if(!diffuse) mesh.draw(this,camera)
         }
         layers(onTop)
         fill.color=0x88da8422.toInt()
@@ -318,6 +327,6 @@ class Terrain private constructor(private val hole:Hole) {
         for((a,b) in ripples) c.drawLine(camera.x(a),camera.y(a),camera.x(b),camera.y(b),stroke)
         fill.color=WHITE.toInt()
         for(p in flags) c.drawCircle(camera.x(p),camera.y(p),max(.77f,(camera.scale*u).toFloat()),fill)
-        props.draw(c,camera,w,h)
+        props.draw(c,camera,w,h,diffuse)
     }
 }
