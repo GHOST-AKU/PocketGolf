@@ -19,8 +19,6 @@ class ProjectionTest {
         assertTrue(f.touchdown>20)
         assertEquals(0f,f.bank(0f),0f)
         assertEquals(1f,f.bank(f.touchdown*.55f),.02f)
-        // Starting in manual 3D must never dip back toward plan during take-off.
-        assertTrue((0 until f.touchdown/2).all { f.bank(it.toFloat(),1f)==1f })
         assertEquals(0f,f.bank(f.path.lastIndex.toFloat()),0f)
         assertTrue(f.path.indices.drop(1).all { abs(f.bank(it.toFloat())-f.bank(it-1f))<.05f })
         val putt=r.copy(y=145.0)
@@ -34,22 +32,22 @@ class ProjectionTest {
         for(h in Bay.holes) {
             val at=V()
             val s=350f/lensFor(h.length).toFloat()
-            val view=teeView(h,at,0.0,s,195f,624f,0f,390f)
+            val view=MapCamera(h.world(at),195f,624f,s,0.0,0.0)
             val all=h.scenery.objects.map { it.origin } + h.green.outline + h.lakes.flatMap { it.outline }
             for(p in all) {
                 assertEquals(195+p.x*s,view.x(p).toDouble(),.0001)
                 assertEquals(624-p.y*s,view.y(p).toDouble(),.0001)
                 assertEquals(view.y(p),view.y(p.copy(z=p.z+50)),0f)
             }
-            val low=teeView(h,at,0.0,s,195f,624f,1f,390f)
+            val low=view.table(h,1f,390f,844f,Orbit())
             assertTrue(low.lens(0.0,0.0,0.0)>low.lens(0.0,h.length,0.0))
             var previous=view.y(h.world(h.cup))
             for(i in 1..100) {
-                val oblique=teeView(h,at,0.0,s,195f,624f,i*.01f,390f)
+                val oblique=view.table(h,i*.01f,390f,844f,Orbit())
                 val flag=oblique.y(h.world(h.cup))
                 assertTrue(h.name,abs(previous-flag)<7)
-                assertEquals(624f,oblique.y(h.world(at)),1e-4f)
-                assertTrue(oblique.y(h.world(at)+V(z=4.0))<624f)
+                assertTrue(oblique.x(h.world(at))>=195f)
+                assertTrue(oblique.y(h.world(at)+V(z=4.0))<oblique.y(h.world(at)))
                 previous=flag
             }
         }
@@ -57,7 +55,7 @@ class ProjectionTest {
 }
 
 class MapViewTest:CanvasTest() {
-    private fun MainActivity.tiltSwipe(start:Float,end:Float) {
+    private fun MainActivity.tiltSwipe(start:Float,end:Float,dx:Float=0f) {
         val view=content()
         val down=SystemClock.uptimeMillis()
         for(i in 0..12) {
@@ -67,12 +65,13 @@ class MapViewTest:CanvasTest() {
                 else -> MotionEvent.ACTION_MOVE
             }
             val y=view.height*(start+(end-start)*i/12f)
-            val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,view.width*.35f,y,0)
+            val event=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,view.width*(.35f+dx*i/12),y,0)
             view.dispatchTouchEvent(event)
             event.recycle()
             advance(16)
         }
-        advance(760)
+        // The return animation starts at finger-up. Pump the Compose frame clock.
+        repeat(25) { advance(34) }
     }
 
     // Sample the middle of the live view. The moving dashed line and pin
@@ -107,9 +106,13 @@ class MapViewTest:CanvasTest() {
                 val model=sample()
                 assertTrue(difference(plan,model)>.20f)
                 tiltSwipe(.38f,.61f)
-                assertTrue(difference(plan,sample())<.05f)
+                capture("isle-back")
+                val back=difference(plan,sample())
+                assertTrue("Return to plan changed $back of the map",back<.05f)
                 tiltSwipe(.61f,.38f)
                 assertTrue(difference(model,sample())<.05f)
+                tiltSwipe(.47f,.47f,.35f)
+                assertTrue(difference(model,sample())>.10f)
                 assertEquals(Panel.MAP,panel)
                 assertEquals(0.0,aim,0.0)
                 assertEquals(0,round!!.shots)

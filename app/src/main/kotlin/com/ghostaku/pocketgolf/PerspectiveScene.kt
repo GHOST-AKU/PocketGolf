@@ -13,7 +13,7 @@ import kotlin.math.*
  * painted details and ground shadows only. Heights, face lighting, trees,
  * buildings and visibility come from the world model at render time.
  */
-internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera,Float,Float)->Unit) {
+internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=false, surface:(Canvas,MapCamera,Float,Float)->Unit) {
     private val half=hole.width*1.52
     private val back=hole.margin*1.55
     private val extent=hole.length+2*back
@@ -25,6 +25,7 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
     private val verts=ArrayList<Vertex>()
     private val faces=ArrayList<Tri>()
     private class Vertex(val p:V, val u:Float,val v:Float) {
+        var normal=V()
         var x=0f
         var y=0f
         var depth=0f
@@ -41,16 +42,82 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
     private var image:Bitmap?=null
     private var bounds=RectF()
 
+    private var columns=0
+    private var rows=0
+    private val batches=mutableListOf<GolfBatch>()
+
     init {
         val diffuse=Bitmap.createBitmap(tw,th,Bitmap.Config.ARGB_8888)
         surface(Canvas(diffuse),MapCamera(origin,0f,0f,pixelsPerM.toFloat(),0.0,0.0),tw.toFloat(),th.toFloat())
         diffuse.getPixels(texture,0,tw,0,0,tw,th)
         diffuse.recycle()
         ground()
-        for(obj in hole.scenery.objects) when(obj) {
-            is Building -> building(obj)
-            is Tree -> tree(obj)
+        if(gpu) packGround()
+        hole.scenery.objects.filterIsInstance<Building>().forEach(::building)
+        val trees=hole.scenery.objects.filterIsInstance<Tree>()
+        if(!gpu) trees.forEach(::tree) else {
+            packSolids()
+            for((kind,group) in trees.groupBy { it.species }) {
+                tree(Tree(V(),kind,1.0,1.0))
+                val instances=FloatArray(group.size*5)
+                group.forEachIndexed { i,t ->
+                    instances[5*i]=t.origin.x.toFloat()
+                    instances[5*i+1]=t.origin.y.toFloat()
+                    instances[5*i+2]=t.origin.z.toFloat()
+                    instances[5*i+3]=t.radius.toFloat()
+                    instances[5*i+4]=t.height.toFloat()
+                }
+                packSolids(instances)
+            }
         }
+    }
+
+    fun uploadData()=GolfData(tw,th,texture,batches)
+
+    // Position, averaged normal, colour (black selects turf), atlas UV.
+    private fun write(out:FloatArray,i:Int,v:Vertex,color:Int=0,light:Float=0f) {
+        val k=i*11
+        out[k]=v.p.x.toFloat()
+        out[k+1]=v.p.y.toFloat()
+        out[k+2]=v.p.z.toFloat()
+        out[k+3]=v.normal.x.toFloat()
+        out[k+4]=v.normal.y.toFloat()
+        out[k+5]=v.normal.z.toFloat()
+        for(j in 0..2) out[k+6+j]=((color ushr (16-8*j)) and 255)*(1+light)/255f
+        out[k+9]=v.u/tw
+        out[k+10]=v.v/th
+    }
+
+    private fun packGround() {
+        val points=FloatArray(verts.size*11)
+        verts.forEachIndexed { i,v -> write(points,i,v) }
+        fun indices(step:Int):IntArray {
+            val list=IntArray(columns*rows*6/(step*step))
+            var pos=0
+            for(y in 0 until rows step step) for(x in 0 until columns step step) {
+                val a=y*(columns+1)+x
+                val b=a+step
+                val c=a+step*(columns+1)
+                list[pos++]=a; list[pos++]=c; list[pos++]=b
+                list[pos++]=b; list[pos++]=c; list[pos++]=c+step
+            }
+            return list
+        }
+        batches+=GolfBatch(points,indices(1),indices(2))
+        verts.clear()
+    }
+
+    private fun packSolids(instances:FloatArray?=null) {
+        if(faces.isEmpty()) return
+        val points=FloatArray(faces.size*33)
+        for((i,f) in faces.withIndex()) {
+            write(points,i*3,f.a,f.color,f.light)
+            write(points,i*3+1,f.b,f.color,f.light)
+            write(points,i*3+2,f.c,f.color,f.light)
+        }
+        batches+=GolfBatch(points,instances=instances)
+        faces.clear()
+        verts.clear()
     }
 
     private fun vertex(p:V):Vertex {
@@ -60,34 +127,47 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
     }
 
     private fun ground() {
-        // Regular triangles, with a non-uniform last strip beyond the white stakes.
-        val nx=116
-        val ny=ceil(nx*extent/(2*half)).toInt()
-        val stepX=2*half/nx
-        val stepY=extent/ny
-        for(j in 0..ny) for(i in 0..nx) {
-            val x=origin.x+i*stepX
-            val y=origin.y-j*stepY
-            val z=hole.height(x,y)
+        // Extra sampling near the playable corridor, water edges and green.
+        val nx=if(gpu) 176 else 116
+        val ny=2*ceil(nx*extent/(4*half)).toInt()
+        columns=nx
+        rows=ny
+        fun axis(lo:Double,span:Double,count:Int,centres:List<Pair<Double,Double>>):DoubleArray {
+            val length=DoubleArray(count*4+1)
+            for(i in 1..length.lastIndex) {
+                val at=lo+span*(i-.5)/length.lastIndex
+                length[i]=length[i-1]+1+centres.maxOf { (p,r) -> max(0.0,1.0-abs(at-p)/r)*1.25 }
+            }
+            var k=1
+            return DoubleArray(count+1) { i ->
+                val t=length.last()*i/count
+                while(k<length.lastIndex && length[k]<t) k++
+                lo+span*(k-1+(t-length[k-1])/(length[k]-length[k-1]))/length.lastIndex
+            }
+        }
+        val xs=axis(origin.x,2*half,nx,listOf(0.0 to hole.width))
+        val ys=axis(origin.y,-extent,ny,listOf(hole.length to hole.green.ry*2)+
+            hole.lakes.flatMap { listOf(it.y-it.ry to it.ry,it.y+it.ry to it.ry) })
+        for(y in ys) for(x in xs) {
             val rim=max((abs(x)-hole.width)/hole.width,
                 (max(-y,y-hole.length)-hole.margin)/hole.margin)
             val fall=ease(((rim-.02)*2).toFloat())
-            vertex(V(x,y,z-fall*min(23.0,hole.width*.15)))
+            vertex(V(x,y,hole.height(x,y)-fall*min(23.0,hole.width*.15)))
         }
-        fun patch(a:Vertex,b:Vertex,c:Vertex) {
-            val n=((b.p-a.p) cross (c.p-a.p)).unit()
-            // Raking light makes a ridge legible even on uniformly mown turf.
-            val light=((-n.x*.84+n.y*.53)*1.96+(n.z-1)*1.8).coerceIn(-.58,.24)
-            faces.add(Tri(a,b,c,0,light.toFloat()))
+        fun at(i:Int,j:Int)=verts[j*(nx+1)+i]
+        for(j in 0..ny) for(i in 0..nx) {
+            val east=at(min(nx,i+1),j).p-at(max(0,i-1),j).p
+            val north=at(i,max(0,j-1)).p-at(i,min(ny,j+1)).p
+            at(i,j).normal=(east cross north).unit()
         }
+        if(gpu) return
         for(j in 0 until ny) for(i in 0 until nx) {
-            val k=j*(nx+1)+i
-            val a=verts[k]
-            val b=verts[k+1]
-            val c=verts[k+nx+1]
-            val d=verts[k+nx+2]
-            patch(a,c,b)
-            patch(b,c,d)
+            val a=at(i,j)
+            val b=at(i+1,j)
+            val c=at(i,j+1)
+            val d=at(i+1,j+1)
+            faces+=Tri(a,c,b,0,0f)
+            faces+=Tri(b,c,d,0,0f)
         }
     }
 
@@ -140,7 +220,7 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
         }
         val h=t.height
         val r=t.radius
-        connect(ring(-.55,t.trunk,4),ring(h*.55,t.trunk*.74,4),trunk,-.1f)
+        connect(ring(if(gpu) -.08 else -.55,t.trunk,4),ring(h*.55,t.trunk*.74,4),trunk,-.1f)
         val foot=h-2*t.crownHeight
         val band=ring(foot+t.crownHeight*.80,r)
         connect(ring(foot,.30*r),band,leaf,-.36f)
@@ -220,7 +300,7 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
                     a.y<0 && b.y<0 && d.y<0 || a.y>bh && b.y>bh && d.y>bh) continue
                 if(a.w>8 || b.w>8 || d.w>8) continue
                 val haze=tilt*(1f-(a.w+b.w+d.w)/3).coerceIn(0f,.9f)
-                raster.triangle(a,b,d,f.color,f.light*(if(f.color==0) tilt else 1f),haze)
+                raster.triangle(a,b,d,f.color,if(f.color==0) tilt else f.light,haze)
             }
             buffer.setPixels(raster.color,0,bw,0,0,bw,bh)
             bounds=canvasBounds
@@ -258,10 +338,19 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
             val ds=du*(b.uw-a.uw)+dv*(c.uw-a.uw)
             val dt=du*(b.vw-a.vw)+dv*(c.vw-a.vw)
             val dq=du*(b.w-a.w)+dv*(c.w-a.w)
-            val mul=(256*(1+light)*(1-.31f*fog)).toInt()
+            fun shade(v:Vertex):Float {
+                val n=v.normal
+                return if(base!=0) light else ((-.84*n.x+.53*n.y)*1.58+(n.z-1)*1.5)
+                    .coerceIn(-.52,.24).toFloat()*light
+            }
+            val la=shade(a)
+            val lb=shade(b)-la
+            val lc=shade(c)-la
+            val dl=lb*du+lc*dv
+            val gain=256*(1-.31f*fog)
             val red=(44*fog).toInt()
             val green=(71*fog).toInt()
-            val blue=(87*fog+max(0f,-light)*22).toInt()
+            val blue=(87*fog).toInt()
             var low=a
             var mid=b
             var high=c
@@ -285,6 +374,7 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
                 val dy=sy-a.y
                 val u=(dx*y2-dy*x2)*inv
                 val v=(dy*x1-dx*y1)*inv
+                var lum=la+u*lb+v*lc
                 var z=a.depth+u*(b.depth-a.depth)+v*(c.depth-a.depth)
                 var s=a.uw+u*(b.uw-a.uw)+v*(c.uw-a.uw)
                 var t=a.vw+u*(b.vw-a.vw)+v*(c.vw-a.vw)
@@ -296,12 +386,14 @@ internal class PerspectiveScene(private val hole:Hole, surface:(Canvas,MapCamera
                             val iy=(t/q).toInt().coerceIn(0,th-1)
                             map[iy*tw+ix]
                         }
+                        val mul=(gain*(1+lum)).toInt()
                         val rr=min(255,red+(((source ushr 16 and 255)*mul) shr 8))
                         val gg=min(255,green+(((source ushr 8 and 255)*mul) shr 8))
                         val bb=min(255,blue+(((source and 255)*mul) shr 8))
                         color[i]=-0x1000000 or (rr shl 16) or (gg shl 8) or bb
                         depth[i]=z
                     }
+                    lum+=dl
                     z+=dz
                     s+=ds
                     t+=dt

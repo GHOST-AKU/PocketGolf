@@ -269,6 +269,10 @@ class Terrain private constructor(private val hole:Hole) {
         var width=0f
         var height=0f
     }
+    internal fun uploadData()=PerspectiveScene(hole,gpu=true) { c,cam,w,h ->
+        render(c,cam,w,h,diffuse=true)
+    }.uploadData()
+
     private var still:Still?=null
     private val scene by lazy(LazyThreadSafetyMode.NONE) {
         PerspectiveScene(hole) { canvas,cam,width,height ->

@@ -125,7 +125,7 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: F
 internal fun Canvas.course(
     terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
     flight: Flight?, t: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList(),
-    tilt:Float=0f, autoTilt:Boolean=true
+    tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseLink?=null
 ) {
     val hole=r.hole()
     val walk=r.stage==Stage.WALK || r.stage==Stage.ARRIVED
@@ -184,8 +184,9 @@ internal fun Canvas.course(
             val target=max(.58f,gap*2.65f).coerceAtMost(normal)
             view=normal*(target/normal).pow(f)
             val ppm=range/view
-            val tx=ballX*.5f
-            val ty=(ballY+distance.toFloat())*.5f
+            val weight=.5f*ease((gap-.18f)/.42f)
+            val tx=ballX*weight
+            val ty=mix(distance.toFloat(),ballY,weight)
             // Zoom about the midpoint in world space to avoid overshooting on long chips.
             cx=mix(cx,w/2-tx*ppm,f)
             val oldPin=base-distance.toFloat()*initialScale
@@ -193,36 +194,25 @@ internal fun Canvas.course(
             base=mix(oldPin,newPin,f)+distance.toFloat()*ppm
         }
     }
-    val bank=if(autoTilt && flight!=null) flight.bank(frame) else 0f
+    val plan=MapCamera(hole.world(origin),cx,base,range/view,angle.toDouble(),0.0)
+    // Prewarm the EGL layer under the vector plan. Never synchronously
+    // build a second copy of the mesh while the first upload is in progress.
+    val loading=gpu?.loading==true
+    if(loading) gpu?.display(plan,w,h)
+    val bank=if(!loading && autoTilt && flight!=null) flight.bank(frame) else 0f
     val collision=if(bank>0 && flight!=null) bank*flight.impactFocus(frame) else 0f
-    val slant=when {
-        walk -> 0f
+    val manual=when {
+        walk || loading -> 0f
         flight==null -> tilt
         !autoTilt -> 0f
         flight.touchdown<2 -> tilt*ease(1f-t*4)
-        tilt>0 -> flight.bank(frame,tilt)
-        else -> bank
+        else -> tilt*(1-bank)*ease(1f-t*3)
     }
-    // Travel along the shot with a fixed heading. A stable target on the
-    // ground lets the player read altitude and avoids camera roll at impact.
-    val pitch=slant*(1-.16f*bank)
-    var camera=teeView(hole,origin,angle.toDouble(),range/view,cx,base,pitch,w)
-    if(ballPosition!=null && bank>0) {
-        val ground=hole.world(ballPosition.copy(z=0.0))
-        val follow=bank.toDouble()
-        val target=camera.eye*(1-follow)+ground*follow
-        // Bound the projected separation of ball and shadow at the apex.
-        val k=camera.convergence/camera.scale
-        val budget=h*.28
-        val limit=budget/max(.01,ballPosition.z*camera.relief*
-            (camera.sinPitch+budget*k*camera.cosPitch))
-        val zoom=minOf(camera.scale,range/36f,limit.toFloat())
-        val nextScale=mix(camera.scale,zoom,bank)
-        val lift=min(.102f*h,(ballPosition.z*nextScale*camera.sinPitch).toFloat()*.40f)
-        camera=camera.copy(eye=target,scale=nextScale,anchorX=mix(cx,w/2,bank),
-            anchorY=mix(base,h*.573f+lift,bank),
-            convergence=camera.convergence*nextScale/camera.scale)
-    }
+    val table=plan.table(hole,manual,w,h,orbit)
+    val camera=if(bank>0 && flight!=null && ballPosition!=null)
+        flight.direction.film(flight,table,frame,ballPosition,bank,w,h) else table
+    val slant=camera.pitch.toFloat()
+    val useGL=slant>0f && gpu?.display(camera,w,h)==true
     val length=camera.scale
     fun sx(x: Double, y: Double)=camera.x(x,y,if(slant==0f) 0.0 else hole.height(x,y))
     fun sy(x: Double, y: Double)=camera.y(x,y,if(slant==0f) 0.0 else hole.height(x,y))
@@ -235,7 +225,6 @@ internal fun Canvas.course(
     val pinScale=if(putt) puttingScale(camera.lens(0.0,hole.length,hole.height(hole.cup)).toFloat()) else length
     val cupRadius=(pinScale*CUP_RADIUS).toFloat()
     val ballRadius=(localScale*BALL_RADIUS).toFloat()
-    drawColor(PAPER.toInt())
     // Edge-to-edge map between two sweeping cuts. The type stays on the paper.
     val cut = Path().apply {
         moveTo(0f, h*0.283f)
@@ -245,8 +234,12 @@ internal fun Canvas.course(
         close()
     }
     save()
+    if(useGL) clipOutPath(cut)
+    drawColor(PAPER.toInt())
+    restore()
+    save()
     clipPath(cut)
-    terrain.draw(this,camera,w,h,stationary=flight==null && !walk && (tilt==0f || tilt==1f))
+    if(!useGL) terrain.draw(this,camera,w,h,stationary=flight==null && !walk && (tilt==0f || tilt==1f))
     if (putt) greenMesh(hole,camera,w,h,pulse)
     restore()
     if (!walk && flight == null && forecast!=null) {
@@ -258,7 +251,7 @@ internal fun Canvas.course(
         save()
         clipPath(cut)
         for ((i,p) in forecast.path.withIndex()) {
-            if(i==0) line.moveTo(cx,base)
+            if(i==0) line.moveTo(camera.x(hole.world(origin)),camera.y(hole.world(origin)))
             else if(i%3==0 || i==forecast.path.lastIndex) {
                 val point=if(slant==0f) p else hole.world(p.copy(z=0.0))
                 line.lineTo(camera.x(point),camera.y(point))
@@ -368,6 +361,15 @@ internal fun Canvas.course(
         restore()
         if (arrival > 0f) drawCircle(x,y,h*arrival,paint(LOCK))
     } else {
+        if(manual>0f) {
+            val at=hole.world(origin)
+            val x=camera.x(at)
+            val y=camera.y(at)
+            if(x in 0f..w && y in h*.285f..h*.74f) {
+                drawCircle(x,y,8f,paint(INK))
+                ball(x,y,7f)
+            }
+        }
         val delta=Math.toRadians(aim.toDouble())+angle-camera.heading
         val bearing=Math.toDegrees(atan2(sin(delta),cos(delta)*camera.cosPitch))
         sight(cx,base,bearing.toFloat(),pulse,if(putt) ballRadius else 0f)

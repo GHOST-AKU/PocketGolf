@@ -33,31 +33,15 @@ internal data class MapCamera(
 internal fun ease(f:Float)=f.coerceIn(0f,1f).let { it*it*(3-2*it) }
 internal fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
 
-// Dolly towards the tee while lowering the camera. The pin stays on the
-// centre line, with no sideways orbit. Near grass gains real parallax.
-internal fun teeView(hole:Hole,origin:V,angle:Double,scale:Float,x:Float,y:Float,
-                     tilt:Float,width:Float):MapCamera {
-    val d=(hole.cup-origin).length()
-    val eye=hole.world(origin)
-    val span=(scale*lensFor(d)).coerceIn(width*.52,width*1.26)
-    val t=tilt.toDouble()
-    val close=ease(((d-5)/40).toFloat()).toDouble()
-    val pitch=Math.toRadians(54.0+14*close)*t
-    val zoom=(1+1.62*t*t*t)/cos(pitch)
-    val target=1-.28*t*t
-    val q=if(tilt==0f) 0.0 else (zoom*cos(pitch)/target-1)*scale/(span*sin(pitch))
-    return MapCamera(eye,x,y,(scale*zoom).toFloat(),angle,pitch,q,1+.50*t*close)
-}
-
 // Camera choreography uses the existing replay clock. Zero-height putts stay
 // overhead. The final segment hands framing back to the cup or walking camera.
-internal fun Flight.bank(frame:Float,initial:Float=0f):Float {
+internal fun Flight.bank(frame:Float):Float {
     if(touchdown<2) return 0f
     val end=min(path.lastIndex,if(feature) approach else path.lastIndex)
     if(end<2) return 0f
     val takeoff=min(end*.34f,touchdown*.42f)
     val settle=min(end*.36f,max(end*.22f,(end-touchdown).toFloat()))
-    val rise=mix(initial,1f,ease(frame/max(1f,takeoff)))
+    val rise=ease(frame/max(1f,takeoff))
     return rise*ease((end-frame)/max(1f,settle))
 }
 

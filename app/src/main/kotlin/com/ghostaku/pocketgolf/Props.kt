@@ -32,6 +32,11 @@ internal class Props(hole:Hole) {
             bearing=camera.heading
         }
         // All shadows on the terrain precede all solids, even in a dense grove.
+        if(shadowsOnly) {
+            val soft=android.graphics.BlurMaskFilter(maxOf(.85f,m*.68f),android.graphics.BlurMaskFilter.Blur.NORMAL)
+            shadow.maskFilter=soft
+            shade.maskFilter=soft
+        }
         if(outlines.isNotEmpty()) {
             path.rewind()
             for(outline in outlines) path.appendProjected(outline,camera)
@@ -48,7 +53,12 @@ internal class Props(hole:Hole) {
             shadow.strokeCap=Paint.Cap.ROUND
             canvas.drawLine(camera.x(o.origin),camera.y(o.origin),x,y,shadow)
         }
-        if(shadowsOnly) return
+        if(shadowsOnly) {
+            // The same painters also draw the sharp overhead plan after a flyover.
+            shadow.maskFilter=null
+            shade.maskFilter=null
+            return
+        }
         for(o in ordered) {
             val x=camera.x(o.origin)
             val y=camera.y(o.origin)

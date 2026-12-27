@@ -6,6 +6,10 @@ import androidx.core.graphics.withSave
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
@@ -202,7 +206,7 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
 }
 
 @Composable
-private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?) {
+private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?,angled:Boolean) {
     val available=a.wallet.available
     val playing = !walk && a.panel == Panel.MAP
     val number = when {
@@ -239,7 +243,8 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             else Label(message,19,if (forecast?.lie?.penalty==true || !forecast?.impacts.isNullOrEmpty()) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
             Spacer(Modifier.height(3.dp))
             val preview = forecast?.let { fmt("%.0f%% · %.1f m · %s",a.club.reference*100,it.distance(),it.lie.label) }.orEmpty()
-            Label(if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
+            Label(if(angled) "横拖旋转  ·  双指缩放  ·  拖动白球瞄准"
+                else if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
                 (if (a.touch) "触控" else "体感")+"   ·   左右滑动瞄准   ·   点球杆选杆"
                 else "${direction(r)}    /    $preview",13,Muted)
         }
@@ -432,6 +437,7 @@ fun PocketGolf(a: MainActivity) {
     }
     val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
     var angled by remember(current.id,current.shots) { mutableStateOf(false) }
+    var orbit by remember(current.id,current.shots) { mutableStateOf(Orbit()) }
     val tilt=animateFloatAsState(if(angled) 1f else 0f,
         tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
     val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
@@ -460,7 +466,38 @@ fun PocketGolf(a: MainActivity) {
         }
     }
     val target = a.meter.phase
-    val dragInput = Modifier.pointerInput(mode,r.stage,target) {
+    val dragInput = Modifier.pointerInput(mode,r.stage,target,angled) {
+            if(angled && mode==Panel.MAP && r.stage==Stage.PLAY) {
+                awaitEachGesture {
+                    val first=awaitFirstDown(requireUnconsumed=false)
+                    val aimDrag=first.position.y>size.height*.68f
+                    var multi=false
+                    var delta=Offset.Zero
+                    do {
+                        val event=awaitPointerEvent()
+                        val fingers=event.changes.filter { it.pressed }
+                        if(fingers.size>1) {
+                            multi=true
+                            orbit=Orbit(orbit.azimuth+Math.toRadians(event.calculateRotation().toDouble()),
+                                (orbit.zoom*event.calculateZoom()).coerceIn(.68f,2.6f))
+                        } else if(!multi && fingers.size==1) {
+                            val change=fingers.first()
+                            val shift=change.position-change.previousPosition
+                            delta+=shift
+                            if(abs(delta.x)>viewConfiguration.touchSlop && abs(delta.x)>abs(delta.y)) {
+                                if(aimDrag) {
+                                    a.aim=(a.aim+shift.x/size.width*.9).coerceIn(-1.25,1.25)
+                                    a.hint=""
+                                } else orbit=orbit.copy(azimuth=orbit.azimuth+shift.x/size.width*3.8)
+                            }
+                        }
+                        if(multi || delta.getDistance()>viewConfiguration.touchSlop)
+                            event.changes.forEach { it.consume() }
+                    } while(event.changes.any { it.pressed })
+                    if(!multi && delta.y>size.height*.045f && delta.y>abs(delta.x)*1.4f) angled=false
+                }
+                return@pointerInput
+            }
             var drag = 0f
             var vertical=false
             var locked=false
@@ -493,6 +530,7 @@ fun PocketGolf(a: MainActivity) {
         }
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).then(dragInput)) {
         val h = maxHeight
+        val surface=CourseSurface(r.hole())
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas
@@ -510,7 +548,7 @@ fun PocketGolf(a: MainActivity) {
                         if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
                     } else if (lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced)
+                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -540,7 +578,7 @@ fun PocketGolf(a: MainActivity) {
             motion -> MotionLabels(a,h)
             done -> if (arrival.value > 0.55f) Finish(a,r,h)
             flight != null -> FlightLabels(h,flight,t.asState())
-            else -> PlayLabels(a,current,h,walk,forecast)
+            else -> PlayLabels(a,current,h,walk,forecast,angled)
         }
         if(mode==Panel.MAP && r.stage==Stage.PLAY) {
             ViewSwitch(angled,Modifier.align(Alignment.CenterEnd).offset(x=(-18).dp,y=h*.184f)) {

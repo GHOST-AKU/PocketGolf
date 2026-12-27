@@ -200,18 +200,21 @@ internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back
                 CourseCharacter(hole)
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().height(338.dp)) {
+                    val surface=CourseSurface(hole)
                     Canvas(Modifier.fillMaxSize().clickable { angled=!angled }) {
                         drawIntoCanvas {
                             val c=it.nativeCanvas
                             val density=1.dp.toPx()
                             val w=size.width/density
                             val h=size.height/density
-                            val cam=teeView(hole,V(),0.0,h*.75f/span,w/2,h*.875f,tilt,w)
+                            val plan=MapCamera(hole.world(V()),w/2,h*.875f,h*.75f/span,0.0,0.0)
+                            val cam=plan.table(hole,if(surface?.loading==true) 0f else tilt,w,h,Orbit(),guide=true)
+                            val ready=surface?.display(cam,w,h)==true
                             c.withScale(density,density) {
                                 c.withClip(0f,0f,w,h) {
-                                    art.draw(this,cam,w,h)
+                                    if(cam.pitch==0.0 || !ready) art.draw(this,cam,w,h)
                                     c.ruler(w*.25f,h-18f,cam.scale)
-                                    c.ball(cam.anchorX,cam.anchorY,8f)
+                                    c.ball(cam.x(plan.eye),cam.y(plan.eye),8f)
                                     c.pin(cam.x(hole.world(hole.cup)),cam.y(hole.world(hole.cup)),false,0f,4f)
                                     if(station>=0) {
                                         val selected=section.samples[station]

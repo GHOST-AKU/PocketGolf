@@ -67,3 +67,9 @@ The camera interpolates between a perpendicular orthographic plan and a pinhole 
 Terrain keeps the original vector plan at zero pitch. A tilted view projects a sampled triangle surface and solid meshes for buildings, tree trunks and crowns. PerspectiveScene rasterizes triangles with a depth buffer, face lighting, distance haze and perspective-correct material lookup. The diffuse atlas contains turf colours, shores, markings and cast shadows. Pins, the ball and the aim guide are overlaid for visibility. The elevation solver is continuous while the rendered mesh samples it at finite resolution.
 
 The manual camera tweens for 680 ms. Tracking follows the ball over ground without rotating the shot direction. Putts do not initiate a flyover. Reduced motion disables automatic tilt. See [the course guide](MAPS-0.9.zh-CN.md).
+
+## 0.10 · Graphics and camera
+
+The map application retains its 0.9.1 application ID, database and game rules. The vector plan remains the default. A TextureView below the interface owns an ES 3 context on a worker thread. Each surface has its own atlas, terrain buffers, instanced vegetation, and render queue with one replaceable pending view. The Canvas path is retained for software displays and graphics initialization failures. Both paths use the same world sampling and homogeneous camera projection. In 3D the Canvas layer keeps the flag, forecast, ball and controls visible above terrain.
+
+Director.kt chooses a side and framing from the completed shot trajectory. Manual orbit, automatic playback and the close-up share the original replay clock. Shots that start rolling stay overhead by default. The close-up locks the cup centre for the last 18 cm. See [controls and verification](CINEMA-0.10.zh-CN.md).

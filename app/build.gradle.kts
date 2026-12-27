@@ -11,8 +11,8 @@ android {
         applicationId = "com.ghostaku.pocketgolf.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.9.1"
+        versionCode = 11
+        versionName = "0.10.0"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
