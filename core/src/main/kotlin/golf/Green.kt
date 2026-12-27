@@ -5,20 +5,6 @@ import kotlin.math.*
 const val BALL_RADIUS = .021335
 const val CUP_RADIUS = .054
 
-// A local break lives in hole coordinates. The green overlay and roll integrator
-// both query this field. Leave the opening lesson's straight line undisturbed.
-fun Hole.slopeAt(p:V):V {
-    if (length==30.0) return downhill
-    val d=p-cup
-    val deflection=when (length.toInt()%4) {
-        0 -> V(.009*sin(d.y*.39), .003*sin(d.x*.3))
-        1 -> V(-.008*tanh(d.x/4),.006*sin(d.y*.55))
-        2 -> V(.007*sin((d.x+d.y)*.42),.007*sin((d.x+d.y)*.42))
-        else -> V(.008*sin(d.x*.37),-.007*sin(d.y*.51))
-    }
-    return downhill+deflection
-}
-
 enum class CupResult { NONE, DIRECT, RIM, LIP_OUT }
 
 // Passive assistance is confined to the last few centimetres of ground roll.
@@ -64,11 +50,4 @@ internal object Cup {
         }
         return extra
     }
-}
-
-val Hole.district:String get()=when(Bay.holes.indexOf(this)) {
-    in 0..3 -> "海湾湿地"
-    in 4..8 -> "松林山丘"
-    in 9..13 -> "海岛沙丘"
-    else -> "悬崖海岸"
 }
