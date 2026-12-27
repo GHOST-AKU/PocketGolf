@@ -19,6 +19,8 @@ import kotlin.math.hypot
 enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW, WALLET }
 data class Flight(val from: Round, val shot: Shot) {
     val path=shot.path
+    val touchdown=if(shot.club==Club.PUTTER) 0 else (1..path.lastIndex).firstOrNull { path[it].z<=0 } ?: path.lastIndex
+    val world=path.map { from.hole().world(it) }
     val cup=from.hole().cup
     val closest=path.indices.minBy { (path[it]-cup).length() }
     val miss=(path[closest]-cup).length()
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
         series=0
         aim=0.0
         hint=""
-        club=prefs.selected(value.id) ?: if(value.hole().par==3) Club.recommend(value) else Club.DRIVER
+        club=prefs.selected(value.id) ?: value.defaultClub()
         round=value
     }
     fun startSingle(index:Int) {
@@ -140,7 +142,7 @@ class MainActivity : ComponentActivity() {
                 official=next
                 if(single) return@collect
                 if (round?.id!=next.id) {
-                    club=prefs.selected(next.id) ?: if(next.hole().par==3) Club.recommend(next) else Club.DRIVER
+                    club=prefs.selected(next.id) ?: next.defaultClub()
                 }
                 round = next
             }

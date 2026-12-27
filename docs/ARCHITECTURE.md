@@ -43,3 +43,27 @@ A regular shot latches once. Practice keeps the same reference and can use a fol
 The selected club is stored locally against the current hole id. Range influences suggestions only. The launch function accepts the club, lie, swing and input mode. A touch tap and the guide use the club's fixed reference fraction. Virtual impact pace, arc, misalignment, eccentricity and lie determine capped launch speed. Loft and estimated spin depend on the club and swing. These are game parameters and have not been calibrated against a launch monitor.
 
 The 120 Hz trajectory uses midpoint integration, quadratic drag relative to wind, decaying spin and Magnus lift. Ground impacts resolve normal restitution and tangential slip with a friction limit. Rolling accounts for slope and the surface. A rolling segment passing within 54 mm of the cup centre can drop at up to 1.25 m/s. A fast putt can overrun the hole. The course uses constant wind and simplified grade. PhysicsTest covers range independence and cup overrun. FreeGripTest covers mounting invariance, changes of plane, repeated takeaways and alternating passes.
+
+## Bay map branch 0.9
+
+The frozen prototype is tagged `v0.8-prototype`. The map branch has application ID `com.ghostaku.pocketgolf.maps` and its own Room store, preferences and Health Connect grants. The existing Kotlin namespace stays the same. Do not copy player state or use the prototype's package ID for this build.
+
+### World model
+
+Each hole has its own right-handed frame in metres. The tee is (0,0), the cup is (0,length), and positive x is to the right on the tee plan. `Site` selects authored terrain features, a five-level difficulty, a route description and a reference opening angle. The reference affects guidance only. The level shown on the guide never participates in launch or collision computations.
+
+`Landscape.kt` combines smooth terraces, local mounds and swales, a base grade, a putting surface with two independent break axes, bunker depressions, constant-level water and shore blends. A central difference estimates the downhill vector at the ball. `Hole.height` is the common height field for flight, roll, shot preview, guide profiles, map contours and the 3D scene. Each pond, bunker, island and green has a closed outline from `Bank.kt`. Its vertices are shared between lie classification and rendering. The route graph joins visible dry points, routes around convex building foundations, and treats the bridge as the connection between the island and the shore. Walking charges use horizontal route length at 0.65 m per step, including detours.
+
+### Integration
+
+The 120 Hz flight solver integrates in absolute coordinates, locates touchdown by bisection, and resolves normal restitution and tangential slip against the local surface. Replay samples carry clearance above the terrain. The solver sweeps the ball centre against nearby tree trunks, ellipsoid crowns and convex solids, testing the earliest hit against terrain contact. The renderer uses the same positions, crown dimensions and building faces. Foliage loses energy on entry. Solid surfaces reflect relative to the face normal. Slow balls on a roof get a small outward impulse to avoid an inaccessible lie. A fixed, deterministic spatial grid limits the number of candidates. Varying wind and moving parts are outside this version.
+
+The roll step projects gravity along the grade, applies surface resistance and keeps the ball on the ground. The 0.8 near-cup rules supersede 0.5 here. They include low-speed steering inside 36 cm, speed-dependent capture, rim entry and lip-out. Launch still takes only club, lie, swing and touch mode. A test covers the same inputs on two courses with different carry.
+
+### Camera
+
+`MapCamera` transforms world vertices with a rotation about the course vertical and a pitch about the view's horizontal axis, then applies uniform orthographic scale. At zero pitch z drops out exactly. The tee plan and tilted view share the same camera anchor and geometry. The atlas assigns one common horizontal scale and a separate rigid placement for each hole.
+
+`Terrain` projects vector ground boundaries and stripes. `ReliefMesh` samples the height field for hillshade and contour lines. Hardware-accelerated Android 10+ uses a retained RenderNode for a stationary background. Older hardware uses direct paths and contours. Moving views reproject the original geometry. `Props` draws geometric shadows and depth-ordered objects with face culling. This uses Canvas painter ordering, so densely overlapping objects are an approximation. Touch targets, pins, impact rings and scale bars are screen-space graphics.
+
+The manual camera tweens for 680 ms. Flight tilt, tracking and impact emphasis are evaluated from replay samples, independent of frame rate. The tilt fades before near-cup slow motion. A putt does not initiate a flyover. Reduced motion disables automatic tilt. `ProjectionTest` and `MapViewTest` exercise these transitions on synthetic inputs. See [the course guide](MAPS-0.9.zh-CN.md).

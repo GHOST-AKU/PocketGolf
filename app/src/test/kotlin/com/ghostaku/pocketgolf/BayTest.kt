@@ -56,7 +56,7 @@ class BayTest : CanvasTest() {
                             round!!.putt() -> {
                                 choose(Club.PUTTER)
                                 aim=Math.toRadians(listOf(0.0,1.6,-.6)[i])
-                                pace=listOf(.51,.68,.70)[i]
+                                pace=listOf(.51,.60,.70)[i]
                             }
                             i==1 && count==0 -> aim=Math.toRadians(-12.0)
                             i==2 && count==0 -> aim=Math.toRadians(2.0)

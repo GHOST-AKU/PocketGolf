@@ -147,7 +147,7 @@ private fun Settings(a: MainActivity) {
 }
 
 @Composable
-private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: String, subtitle: String) {
+private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: String, subtitle: String, elevation:String?=null) {
     val size = when { number.length>=5 -> 60; h < 680.dp -> 63; h < 760.dp -> 76; else -> 88 }
     val y = if (h < 720.dp) -h*0.328f else -h*0.342f
     Row(Modifier.align(Alignment.Center).offset(y=y).fillMaxWidth().padding(start=21.dp,end=24.dp),
@@ -156,6 +156,7 @@ private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: Strin
         Column(horizontalAlignment=Alignment.End) {
             Label(title,16,Primary,-0.4f,FontWeight.Bold)
             Label(subtitle,14,Muted,0f,FontWeight.Medium)
+            if(elevation!=null) Label(elevation,13,Accent)
         }
     }
 }
@@ -163,9 +164,13 @@ private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: Strin
 @Composable
 private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>) {
     val points = flight.shot.path
-    val position = points[(points.lastIndex*progress.value).toInt().coerceIn(points.indices)]
+    val frame=(points.lastIndex*progress.value).toInt().coerceIn(points.indices)
+    val position=points[frame]
+    val notice=max(96,points.lastIndex*1100/flight.shot.playbackMillis)
+    val impact=flight.shot.impacts.lastOrNull { frame-it.index in 0..notice }
     val distance = hypot(position.x-flight.from.x,position.y-flight.from.y)
-    ScoreLine(h,fmt("%.1f",distance),"m",flight.shot.club.label,"击球距离")
+    ScoreLine(h,fmt("%.1f",distance),"m",flight.shot.club.label,"击球距离",
+        if(position.z>.1) fmt("离地 %.1f m",position.z) else null)
     CenterAt(h*0.35f) {
         Label(when {
             progress.value >= 1f && flight.shot.inCup -> "进洞！"
@@ -173,6 +178,7 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
             progress.value >= 1f && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
             progress.value >= 1f && flight.feature -> "越过洞口"
             progress.value >= 1f -> flight.shot.lie.label
+            impact!=null -> impact.message()
             flight.shot.cupResult==CupResult.RIM && progress.value*points.lastIndex>=flight.contact -> "绕杯中"
             flight.feature && progress.value*points.lastIndex>flight.approach -> "洞口特写"
             progress.value < 0.01f -> "击球"
@@ -187,7 +193,9 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
                 angle < 0 -> fmt("左偏 %.1f°",-angle)
                 else -> fmt("右偏 %.1f°",angle)
             }
-            Label(fmt("虚拟初速 %.1f m/s   ·   起飞 %.0f°   ·   %s",
+            if(impact!=null) Label(fmt("碰撞前后   %.1f → %.1f m/s",impact.incomingSpeed,impact.outgoingSpeed),
+                14,Accent,weight=FontWeight.Bold)
+            else Label(fmt("虚拟初速 %.1f m/s   ·   起飞 %.0f°   ·   %s",
                 launch.speed, Math.toDegrees(launch.elevation),line),13,Muted)
         }
     }
@@ -205,7 +213,8 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
     }
     ScoreLine(h,number,if (walk) "步" else if (r.distance()<1) "cm" else "m",
         if (walk) "距球位" else fmt("%02d  %s",r.holeIndex+1,if(r.shots==0) r.hole().name else r.lie().label),
-        if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  第 ${r.shots+1} 杆")
+        if (walk) "剩余步数" else "PAR ${r.hole().par}  ·  第 ${r.shots+1} 杆",
+        if(playing && !r.putt()) elevationLabel(r.hole(),r.pos()) else null)
     if (playing) {
         HitTarget(h*0.238f,"白球，确认周围安全并准备",a::action)
         val suggested=Club.recommend(r)
@@ -217,15 +226,17 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             offer && suggested==Club.PUTTER -> "当前${a.club.label}   ·   换推杆  ›"
             offer -> "建议换${suggested.label}  ›"
             r.penalty.isNotEmpty() && a.aim==0.0 -> r.penalty+"罚 1 杆，原位重打"
+            forecast!=null && forecast.impacts.isNotEmpty() ->
+                forecast.impacts.first().warning()
             forecast?.lie?.penalty==true -> "预计${forecast.lie.label}  ·  滑动调整"
-            a.aim != 0.0 -> fmt("瞄准  %+.1f°",Math.toDegrees(a.aim))
+            a.aim != 0.0 -> fmt("瞄准  %s %.1f°",if(a.aim<0) "左" else "右",abs(Math.toDegrees(a.aim)))
             a.club==Club.PUTTER && a.touch -> "点白球准备  ·  下拉控制推距"
             a.club==Club.PUTTER -> "点白球轻推  ·  小幅后摆"
             else -> "轻触白球准备"
         }
         CenterAt(h*0.35f) {
             if (offer && a.hint.isBlank()) Label(message,19,Accent,weight=FontWeight.Bold,modifier=Modifier.clickable { a.choose(suggested) })
-            else Label(message,19,if (forecast?.lie?.penalty==true) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
+            else Label(message,19,if (forecast?.lie?.penalty==true || !forecast?.impacts.isNullOrEmpty()) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
             Spacer(Modifier.height(3.dp))
             val preview = forecast?.let { fmt("%.0f%% · %.1f m · %s",a.club.reference*100,it.distance(),it.lie.label) }.orEmpty()
             Label(if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
@@ -420,6 +431,9 @@ fun PocketGolf(a: MainActivity) {
         else null
     }
     val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
+    var angled by remember(current.id,current.shots) { mutableStateOf(false) }
+    val tilt=animateFloatAsState(if(angled) 1f else 0f,
+        tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
     val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
     val t = remember(flight) { Animatable(0f) }
     LaunchedEffect(flight) {
@@ -448,13 +462,24 @@ fun PocketGolf(a: MainActivity) {
     val target = a.meter.phase
     val dragInput = Modifier.pointerInput(mode,r.stage,target) {
             var drag = 0f
-            detectDragGestures(onDragStart = { drag=0f },
+            var vertical=false
+            var locked=false
+            detectDragGestures(onDragStart = { drag=0f; locked=false },
                 onDragEnd = { if (mode == Panel.TOUCH && target == Phase.ARMED) a.release() },
                 onDragCancel = { a.pull(0.0) }) { change, amount ->
                 change.consume()
                 if (mode == Panel.MAP && r.stage == Stage.PLAY) {
-                    a.aim = (a.aim + amount.x/size.width*0.9).coerceIn(-1.25,1.25)
-                    a.hint = ""
+                    if(!locked) {
+                        vertical=abs(amount.y)>abs(amount.x)*1.4f
+                        locked=true
+                    }
+                    if(vertical) {
+                        drag+=amount.y
+                        if(abs(drag)>size.height*.045f) angled=drag<0
+                    } else {
+                        a.aim = (a.aim + amount.x/size.width*0.9).coerceIn(-1.25,1.25)
+                        a.hint = ""
+                    }
                 } else if (mode == Panel.TOUCH) {
                     if (target == Phase.AIM) {
                         val unit = min(size.width*.35,size.height*.17)*.62
@@ -485,7 +510,7 @@ fun PocketGolf(a: MainActivity) {
                         if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
                     } else if (lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,progress.value,arrival.value,forecast,route)
+                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -513,9 +538,14 @@ fun PocketGolf(a: MainActivity) {
         Header(a)
         when {
             motion -> MotionLabels(a,h)
-            done -> if (arrival.value > 0.79f) Finish(a,r,h)
+            done -> if (arrival.value > 0.55f) Finish(a,r,h)
             flight != null -> FlightLabels(h,flight,t.asState())
             else -> PlayLabels(a,current,h,walk,forecast)
+        }
+        if(mode==Panel.MAP && r.stage==Stage.PLAY) {
+            ViewSwitch(angled,Modifier.align(Alignment.CenterEnd).offset(x=(-18).dp,y=h*.184f)) {
+                angled=!angled
+            }
         }
         if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r)
         if (mode == Panel.SAFETY) Lesson(a)

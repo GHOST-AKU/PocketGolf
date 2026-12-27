@@ -39,5 +39,7 @@ tasks.withType<Test>().configureEach {
     maxHeapSize = "1700m"
     // Keep each native Robolectric display and Compose frame clock isolated.
     forkEvery = 1
+    // Keep coroutines and Compose on the same simulated Android clock.
+    systemProperty("kotlinx.coroutines.main.delay","true")
     System.getProperty("robolectric.dependency.dir")?.let { systemProperty("robolectric.dependency.dir", it) }
 }

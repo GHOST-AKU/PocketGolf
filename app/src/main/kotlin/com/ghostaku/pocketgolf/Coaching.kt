@@ -66,31 +66,41 @@ private fun Pages(index:Int,count:Int,change:(Int)->Unit, body:@Composable (Int)
     }
 }
 
-// Side elevation of the very same samples used for play, including each bounce.
+// Cross-section follows the travelled horizontal arc. A rebounding ball can
+// travel farther than the tee-to-finish distance. Keep it inside the profile.
 @Composable
-private fun Profile(shot:Shot) {
+private fun Profile(shot:Shot,hole:Hole) {
+    val path=shot.path
+    val metres=remember(shot) {
+        DoubleArray(path.size).apply {
+            for(i in 1 until size) this[i]=this[i-1]+hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y)
+        }
+    }
+    val ground=remember(shot,hole) { path.map(hole::height) }
     Canvas(Modifier.fillMaxWidth().height(102.dp)) {
-        val w=size.width
-        val baseline=size.height*.83f
-        val peak=max(1.0,shot.path.maxOf { it.z })
-        val distance=max(.01,shot.distance())
-        val path=Path()
-        fun point(p:V):Offset {
-            val fraction=(p.copy(z=0.0)-shot.path.first()).length()/distance
-            return Offset((w*(.035+fraction*.93)).toFloat(),baseline*(1-.83*p.z/peak).toFloat())
+        val total=max(.01,metres.last())
+        val minZ=ground.min()
+        val maxZ=max(minZ+1.5,path.indices.maxOf { ground[it]+path[it].z })
+        fun x(i:Int)=(size.width*(.035+.93*metres[i]/total)).toFloat()
+        fun y(z:Double)=(size.height*(.81-.70*(z-minZ)/(maxZ-minZ))).toFloat()
+        val land=Path()
+        val track=Path()
+        land.moveTo(x(0),size.height*.90f)
+        for(i in path.indices) {
+            land.lineTo(x(i),y(ground[i]))
+            val h=y(ground[i]+path[i].z)
+            if(i==0) track.moveTo(x(i),h) else track.lineTo(x(i),h)
         }
-        for (i in 0..20) {
-            val x=w*(.035f+i*.0465f)
-            drawLine(Primary.copy(.35f),Offset(x,baseline+5),Offset(x,baseline+if(i%5==0) 19 else 10),1.5f)
+        land.lineTo(x(path.lastIndex),size.height*.90f)
+        land.close()
+        drawPath(land,Color(0xffb2f44a))
+        drawPath(track,Accent,style=Stroke(2.4.dp.toPx()))
+        for(hit in shot.impacts) {
+            val i=hit.index
+            drawCircle(Color(RED),4.dp.toPx(),Offset(x(i),y(ground[i]+path[i].z)))
         }
-        shot.path.forEachIndexed { i,p ->
-            val pt=point(p)
-            if (i==0) path.moveTo(pt.x,pt.y) else path.lineTo(pt.x,pt.y)
-        }
-        drawLine(Primary,Offset(w*.035f,baseline),Offset(w*.965f,baseline),1.5f)
-        drawPath(path,Accent,style=Stroke(2.4.dp.toPx()))
-        drawCircle(Primary,4.dp.toPx(),point(shot.path.first()))
-        drawCircle(Color(RED),5.dp.toPx(),point(shot.path.last()))
+        drawCircle(Primary,4.dp.toPx(),Offset(x(0),y(ground.first())))
+        drawCircle(Color(RED),5.dp.toPx(),Offset(x(path.lastIndex),y(ground.last())))
     }
 }
 
@@ -157,7 +167,7 @@ internal fun Bag(a:MainActivity,r:Round) {
                 ClubArt(club)
                 Spacer(Modifier.height(8.dp))
                 Label(club.lesson,15,Muted)
-                Profile(sample)
+                Profile(sample,r.hole())
                 Label(fmt("当前瞄准   %.1f m    ·    %s",sample.distance(),sample.lie.label),16,
                     if (sample.lie.penalty) Color(0xffbe351c) else Primary,weight=FontWeight.Bold)
                 Label(fmt("按 %.0f%% 虚拟初速估算",100*club.reference),13,Muted)
@@ -173,41 +183,55 @@ internal fun Bag(a:MainActivity,r:Round) {
 @Composable
 internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back:()->Unit) {
     var compare by remember { mutableStateOf(false) }
+    var angled by remember { mutableStateOf(false) }
+    val tilt by animateFloatAsState(if(angled) 1f else 0f,tween(if(a.reduced) 0 else 680),label="guide tilt")
     Sheet("潮汐湾   /   18 洞    PAR ${Bay.par}",back) {
         Pages(index,Bay.holes.size,select) { i ->
             val hole=Bay.holes[i]
             val art=remember(i) { Terrain.render(hole) }
+            val section=remember(i) { CourseSection(hole) }
+            var station by remember(i) { mutableIntStateOf(-1) }
             val span by animateFloatAsState(if(compare) 560f else lensFor(hole.length).toFloat(),
                 tween(if(a.reduced) 0 else 550),label="scale")
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Label(hole.name,38,Primary,-1f,FontWeight.Bold)
                 Label(hole.district+"   ·   PAR ${hole.par}    /    ${hole.length.toInt()} m    /    "+direction(Round(0,holeIndex=i)),15,Accent)
-                Spacer(Modifier.height(15.dp))
-                Canvas(Modifier.fillMaxWidth().height(338.dp).clickable { compare=!compare }) {
-                    drawIntoCanvas {
-                        val c=it.nativeCanvas
-                        val d=size.height*.75f*(hole.length/span).toFloat()
-                        val base=size.height*.885f
-                        val cx=size.width/2
-                        c.withClip(0f,0f,size.width,size.height) {
-                            translate(cx,base)
-                            val scale=d/hole.length.toFloat()
-                            scale(scale,scale)
-                            art.draw(this)
+                Spacer(Modifier.height(4.dp))
+                CourseCharacter(hole)
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().height(338.dp)) {
+                    Canvas(Modifier.fillMaxSize().clickable { angled=!angled }) {
+                        drawIntoCanvas {
+                            val c=it.nativeCanvas
+                            val density=1.dp.toPx()
+                            val w=size.width/density
+                            val h=size.height/density
+                            val cam=teeView(hole,V(),0.0,h*.75f/span,w/2,h*.875f,tilt,w)
+                            c.withScale(density,density) {
+                                c.withClip(0f,0f,w,h) {
+                                    art.draw(this,cam,w,h)
+                                    c.ruler(w*.25f,h-18f,cam.scale)
+                                    c.ball(cam.anchorX,cam.anchorY,8f)
+                                    c.pin(cam.x(hole.cup),cam.y(hole.world(hole.cup)),false,0f,4f)
+                                    if(station>=0) {
+                                        val selected=section.samples[station]
+                                        val x=cam.x(selected)
+                                        val y=cam.y(selected)
+                                        c.drawCircle(x,y,14f,paint(WHITE,1.5f))
+                                        c.drawCircle(x,y,7.5f,paint(WHITE))
+                                        c.drawCircle(x,y,5.5f,paint(BLUE))
+                                    }
+                                }
+                            }
                         }
-                        c.ruler(size.width*.25f,size.height-14.dp.toPx(),d/hole.length.toFloat(),1.dp.toPx())
-                        c.ball(cx,base,8.dp.toPx())
-                        c.drawCircle(cx,base-d,6.dp.toPx(),paint(INK))
-                        c.drawLine(cx,base-d,cx,base-d-28.dp.toPx(),paint(INK,2.dp.toPx()))
-                        c.drawPath(android.graphics.Path().apply {
-                            moveTo(cx,base-d-29.dp.toPx())
-                            rLineTo(22.dp.toPx(),7.dp.toPx())
-                            rLineTo(-22.dp.toPx(),7.dp.toPx())
-                            close()
-                        },paint(RED))
                     }
+                    ViewSwitch(angled,Modifier.align(Alignment.BottomEnd).padding(8.dp)) { angled=!angled }
                 }
-                Action(if(compare) "统一比例   ·   点按放大" else "按统一比例比较各洞",{ compare=!compare },Accent,14)
+                Spacer(Modifier.height(10.dp))
+                Survey(section,station) { station=it }
+                Spacer(Modifier.height(6.dp))
+                Label(Round(0,holeIndex=i).openingLine(),15,Primary,weight=FontWeight.Bold)
+                Action(if(compare) "统一比例   ·   恢复放大" else "按统一比例比较各洞",{ compare=!compare },Accent,14)
                 Label(hole.tactic,16,Primary)
             }
         }
@@ -223,6 +247,7 @@ private fun advice(s:Shot, repeated:Boolean):String {
     return when {
         s.lie.penalty -> "落点${s.lie.label}。正式击球会罚一杆，试试调整瞄准方向或选短一档的杆。"
         s.inCup -> "球速和方向都合适。记住这次轻摆的节奏。"
+        s.impacts.isNotEmpty() -> s.impacts.first().message()+"。切到 3D 查看高度，尝试换一条路线。"
         s.lie==Lie.SAND -> "落进沙坑。换一支短杆，把落点留在坑前，或用高弹道越过它。"
         hit==null -> "点按使用球杆固定初速。手动下拉可以改变球速，对比同一支杆的不同落点。"
         hit.miss>.075 -> "这次击球偏离甜点，部分速度损失了。试着让双手更靠近起点经过。"
@@ -241,12 +266,15 @@ internal fun Review(a:MainActivity,f:Flight) {
     Sheet(if(a.series>0) "连续试挥   /   第 ${a.series} 次" else "试挥结果   /   不计杆",{a.rehearse(false)}) {
         Label(s.club.label+"   ·   "+s.lie.label,18,Accent)
         Readout(fmt("%.1f",s.distance()),"m",72)
-        Profile(s)
+        Profile(s,f.from.hole())
         Spacer(Modifier.height(12.dp))
         Label(fmt("首落 %.1f m   /   滚动 %.1f m",s.carry,s.roll),16)
         Label(fmt("虚拟初速 %.1f m/s    ·    起飞 %.0f°",s.launch.speed,Math.toDegrees(s.launch.elevation)),14,Muted)
         if (s.club!=Club.PUTTER)
             Label(fmt("估算后旋 %.0f   ·   侧旋 %d rpm",s.launch.backspin,s.launch.sidespin.roundToInt()),14,Muted)
+        s.impacts.firstOrNull()?.let {
+            Label(fmt("%s   %.1f → %.1f m/s",it.message(),it.incomingSpeed,it.outgoingSpeed),14,Accent)
+        }
         s.swing.contact?.let {
             Spacer(Modifier.height(18.dp))
             Label(fmt("上杆 %.0f°    /    下杆 %.0f 毫秒",Math.toDegrees(it.arc),it.downMillis),15,Accent)

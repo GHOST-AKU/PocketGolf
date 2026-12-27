@@ -49,7 +49,7 @@ private val layout=listOf(
 ).mapIndexed { i,b -> Stretch(b,Bay.holes[i]) }
 
 private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
-    drawColor(0xff167bff.toInt())
+    drawRect(0f,0f,380f,480f,paint(0xff167bff))
     val coast=path("M40 0 Q19 47 35 71 Q42 88 23 122 Q16 146 44 180 Q79 233 31 263 Q1 296 21 348 Q32 372 28 388 Q25 440 74 480 H317 Q296 461 342 417 Q368 396 361 352 Q351 325 365 287 Q374 249 340 224 Q314 207 354 168 Q380 121 351 73 Q343 58 339 0Z")
     for ((color,width) in listOf(0xff27bffcL to 14f,0xffffefa6L to 6f)) drawPath(coast,paint(color,width))
     drawPath(coast,paint(0xff1fc879))
@@ -112,10 +112,29 @@ private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
             drawPath(shape(h.green,green),paint(LIME))
             for(o in h.lakes) {
                 val lake=shape(o)
-                drawPath(lake,paint(0xff42dfff,2f))
-                drawPath(lake,paint(0xff1371ff))
+                withSave {
+                    // Estuaries continue past the stakes. Keep the overview
+                    // legible where neighbouring holes adjoin the same coast.
+                    if(h.site==Site.SPIT || h.site==Site.CLIFF) {
+                        val edge=(h.width*m).toFloat()
+                        clipRect(-edge,-s.length-edge,edge,edge)
+                    }
+                    drawPath(lake,paint(0xff42dfff,2f))
+                    drawPath(lake,paint(0xff1371ff))
+                }
+                o.islet?.let { island ->
+                    drawPath(shape(island.bank),paint(0xff64e956))
+                    drawPath(green,paint(LIME))
+                    drawLine((island.approach.x*m).toFloat(),-s.length,
+                        (island.landing.x*m).toFloat(),-s.length,paint(0xffffe6a1,1.1f))
+                }
             }
             for(o in h.traps) drawPath(shape(o),paint(0xffffefaa))
+            for(b in h.scenery.buildings) {
+                val x=(b.origin.x*m).toFloat()
+                val y=(-b.origin.y*m).toFloat()
+                drawCircle(x,y,2f,paint(if(b.type==Landmark.REEF) INK else RED))
+            }
             drawCircle(0f,-s.length,2.3f,paint(INK))
             if(i==r.holeIndex && r.stage!=Stage.WON) {
                 val pos=(r.x*k).toFloat()
@@ -199,6 +218,7 @@ internal fun Atlas(a:MainActivity,r:Round) {
             }
             Action("下洞 ›",{selected=(selected+1)%18})
         }
+        CourseCharacter(h)
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=5.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceEvenly) {
             Action(if(score==null) "球道攻略" else "${score} 杆 · 攻略",{detail=true},Primary)

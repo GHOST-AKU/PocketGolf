@@ -131,12 +131,16 @@ object SimulationCore {
         val scenery=hole.scenery
         val impacts=mutableListOf<Impact>()
         fun deflect(hit:Hit,velocity:V,at:V):V {
-            impacts+=Impact(path.size,hit.kind,hit.source.label)
+            fun record(response:V):V {
+                val out=if(rolling) response.copy(z=0.0) else response
+                impacts+=Impact(path.size,hit.kind,hit.source.label,velocity.length(),out.length())
+                return out
+            }
             spin*=.42
             val n=hit.normal
             if(hit.kind==ImpactKind.LEAVES) {
                 // Yielding foliage slows and knocks the shot down, once at entry.
-                return velocity*.58+n*(.12*velocity.length())-V(z=1.25)
+                return record(velocity*.58+n*(.12*velocity.length())-V(z=1.25))
             }
             val normal=n*(n dot velocity)
             val rebound=when(hit.kind) {
@@ -149,9 +153,9 @@ object SimulationCore {
             if(n.z>.55 && out.copy(z=0.0).length()<2.2) {
                 // A roof sheds slow balls to the nearest edge instead of trapping them.
                 val side=if(at.y>=hit.source.origin.y) 1.0 else -1.0
-                return out.copy(y=side*2.4,z=max(1.1,out.z))
+                return record(out.copy(y=side*2.4,z=max(1.1,out.z)))
             }
-            return out
+            return record(out)
         }
         fun V.centre()=copy(z=z+RADIUS)
         for (i in 1..2400) {
@@ -241,7 +245,7 @@ object SimulationCore {
                 val hit=scenery.firstHit(hole.world(prev).centre(),hole.world(next).centre())
                 if(hit==null) p=next else {
                     val at=prev+v*(DT*hit.fraction)
-                    v=deflect(hit,v,at).copy(z=0.0)
+                    v=deflect(hit,v,at)
                     p=at+hit.normal.copy(z=0.0)*.001
                 }
                 roll += (p-prev).length()

@@ -7,7 +7,8 @@ enum class ImpactKind(val label:String) {
     WALL("墙面反弹"), ROOF("屋顶反弹"), SAIL("碰到风车叶片"), CANVAS("碰到船帆")
 }
 
-data class Impact(val index:Int, val kind:ImpactKind, val name:String)
+data class Impact(val index:Int, val kind:ImpactKind, val name:String,
+                  val incomingSpeed:Double, val outgoingSpeed:Double)
 internal data class Hit(val fraction:Double,val normal:V,val kind:ImpactKind,val source:Obstacle)
 
 sealed class Obstacle(val origin:V, val span:Double, val label:String) {

@@ -76,7 +76,7 @@ class RoundTest {
                 }
                 val power=when(club) {
                     Club.IRON9 -> .90
-                    Club.PUTTER -> listOf(.51,.68,.70)[i]
+                    Club.PUTTER -> listOf(.51,.60,.70)[i]
                     else -> 1.0
                 }
                 val s = SimulationCore.shoot(r,SwingResult(true,1.0,power),Math.toRadians(aim),true,club)

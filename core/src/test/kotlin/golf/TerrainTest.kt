@@ -106,6 +106,7 @@ class TerrainTest {
             val s=tee(h,Club.DRIVER,aim)
             val impact=s.impacts.first()
             assertEquals(h.name,kind,impact.kind)
+            assertTrue(h.name,impact.outgoingSpeed in 0.0..impact.incomingSpeed*.86)
             assertTrue(impact.index in 1 until s.path.lastIndex)
             assertEquals(0.0,s.path.last().z,0.0)
         }
