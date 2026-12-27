@@ -189,8 +189,9 @@ private fun sculpt(site:Site)=Land().apply {
         }
         Site.CLIFF -> {
             terrace(8,143,12.0,-.47)
-            terrace(158,309,-36.0,.38)
-            dome(-74,235,87,130,11.0,-.3)
+            terrace(137,249,-29.0,.21)
+            terrace(265,347,-7.0,.34)
+            dome(-74,235,87,130,7.0,-.3)
             dome(-44,339,63,73,4.5)
             breakAt(35,-.014,.008)
         }

@@ -9,7 +9,7 @@ data class Islet(val bank:Oval, val approach:V, val landing:V, val halfWidth:Dou
     fun onDeck(x:Double,y:Double)=x in approach.x..landing.x && abs(y-landing.y)<=halfWidth
 }
 
-enum class Bank { COVE, PAN, QUAY, SHELL }
+enum class Bank { COVE, PAN, QUAY, SHELL, CRESCENT }
 
 // Local metres. The same closed footprint drives the map, ground, shot and walker.
 data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
@@ -19,6 +19,7 @@ data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
     private fun radius(c:Double,s:Double):Double {
         val ss=s*s
         return when(style) {
+            Bank.CRESCENT -> 1.0
             Bank.COVE -> 1+bend*(3-4*ss)*s+abs(bend)*.41*(5-20*ss+16*ss*ss)*s
             Bank.PAN -> (c.pow(10)+s.pow(10)).pow(-.1)
             Bank.QUAY -> (c.pow(6)+s.pow(6)).pow(-1.0/6)*(1+bend*s)
@@ -29,7 +30,8 @@ data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
         val s=sin(t)
         val c=cos(t)
         val r=radius(c,s)*scale
-        return V(x+rx*r*(c+skew*s),y+ry*r*s)
+        val warp=if(style==Bank.CRESCENT) bend*r*r*s*s else 0.0
+        return V(x+rx*(r*(c+skew*s)+warp),y+ry*r*s)
     }
     val outline=List(97) { point((it%96)*PI/48) }
     private val left=outline.minOf { it.x }
@@ -41,7 +43,7 @@ data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
     // sloped bunker floors and aprons. Far-away queries avoid trigonometry.
     fun bankDistance(px:Double,py:Double):Double {
         val s=(py-y)/ry
-        val c=(px-x)/rx-skew*s
+        val c=(px-x)/rx-skew*s-if(style==Bank.CRESCENT) bend*s*s else 0.0
         val r=sqrt(s*s+c*c)
         val scale=min(rx,ry)
         if(r<1e-8) return -scale
