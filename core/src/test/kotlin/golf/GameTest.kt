@@ -27,7 +27,7 @@ class GameTest {
     @Test fun directionAndSpeedMatter() {
         val r = Round(4, y = 24.0)
         assertFalse(hit(r,0.3).inCup)
-        assertFalse(hit(r,1.0).inCup)
+        assertTrue(hit(r,1.0).inCup)
         assertFalse(hit(r,.55,0.2).inCup)
         assertTrue(hit(r,.55).inCup)
         assertEquals(r, r.settle(hit(Round(5),1.0),500))

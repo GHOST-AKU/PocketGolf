@@ -192,6 +192,14 @@ object SimulationCore {
                 } else {
                     p=(start+delta*contact).copy(z=0.0)
                     if (carry==null) carry = (p-r.pos()).length()
+                    if ((hole.cup-p).length()<=CUP_RADIUS) {
+                        path.add(p)
+                        cupIndex=path.lastIndex
+                        cupResult=CupResult.DIRECT
+                        roll+=Cup.finish(path,hole.cup,p,v.copy(z=0.0),false).roll
+                        captured=true
+                        break
+                    }
                     val ground = hole.lie(p)
                     if (ground.penalty) { path.add(p); break }
                     v+=dv*contact
@@ -218,22 +226,25 @@ object SimulationCore {
                 v += slope*(G*DT/(1+(slope dot slope)))
                 v -= v.unit()*min(v.length(), DT*ground.drag)
                 val gap=hole.cup-prev
-                if(ground==Lie.GREEN && gap.length()<.36 && cupResult==CupResult.NONE) {
+                if(ground==Lie.GREEN && gap.length()<.36) {
                     val speed=v.length()
                     if (speed<1.75 && (v dot gap)>0) {
                         val n=v.unit()
                         val across=gap-n*(gap dot n)
                         v=(v+across*(DT*17*(1-speed/1.75))).unit()*speed
                     }
-                    cupResult=Cup.result(gap,v,v.length()*DT)
-                    when(cupResult) {
+                    when(val contact=Cup.result(gap,v,v.length()*DT)) {
                         CupResult.DIRECT,CupResult.RIM -> {
-                            cupIndex=path.lastIndex
-                            roll+=Cup.finish(path,hole.cup,prev,v,cupResult==CupResult.RIM)
+                            cupResult=contact
+                            val rim=contact==CupResult.RIM
+                            val entry=Cup.finish(path,hole.cup,prev,v,rim)
+                            roll+=entry.roll
+                            cupIndex=entry.index
                             captured=true
                             break
                         }
-                        CupResult.LIP_OUT -> {
+                        CupResult.LIP_OUT -> if(cupResult==CupResult.NONE) {
+                            cupResult=contact
                             cupIndex=path.lastIndex
                             val side=if((gap cross v).z>0) 1.0 else -1.0
                             v=(v+V(-v.y,v.x)*(.41*side)).unit()*(speed*.63)

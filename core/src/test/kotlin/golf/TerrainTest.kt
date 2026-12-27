@@ -134,16 +134,36 @@ class TerrainTest {
         assertTrue(route.zipWithNext().none { (p,q) -> b.blocksWalk(p,q) })
     }
 
+    @Test fun onlyTheCentreCrossingScoresEvenBetweenSamples() {
+        val v=V(y=6.0)
+        // Both endpoints outside, but the 5 cm step crosses a narrow chord.
+        for(side in listOf(-1,1)) {
+            val gap=V(side*.053,.025)
+            assertTrue(gap.length()>CUP_RADIUS)
+            assertEquals(CupResult.RIM,Cup.result(gap,v,.05))
+            assertEquals(CupResult.LIP_OUT,Cup.result(V(side*.055,.025),v,.05))
+        }
+        assertEquals(CupResult.NONE,Cup.result(V(y=.105),v,.05))
+        assertEquals(CupResult.DIRECT,Cup.result(V(y=.103),v,.05))
+    }
+
     @Test fun nearCupAssistanceStillWelcomesALightOrOffCentrePutt() {
         fun putt(speed:Double,aim:Double=0.0)=SimulationCore.shoot(Round(1,y=28.0),
             SwingResult(true,power=speed/Club.PUTTER.speed),aim,true,Club.PUTTER)
         val short=putt(2.23)
-        val offCentre=putt(2.45,.04)
+        val soft=putt(2.28)
+        val offCentre=putt(2.45,.031)
         val hard=putt(3.75)
-        assertTrue(short.inCup)
+        assertFalse(short.inCup)
+        assertTrue(short.path.last().y<29.92)
+        assertTrue(soft.inCup)
+        for(s in listOf(soft,offCentre)) {
+            assertTrue(s.cupIndex>0)
+            assertEquals(CUP_RADIUS,(s.path[s.cupIndex]-V(y=30.0)).length(),1e-8)
+        }
         assertEquals(CupResult.RIM,offCentre.cupResult)
-        assertFalse(hard.inCup)
-        assertTrue(hard.path.last().y>30)
+        assertTrue(hard.inCup)
+        assertEquals(CupResult.DIRECT,hard.cupResult)
         for(s in listOf(short,offCentre,hard)) assertTrue(s.path.all { it.z==0.0 })
     }
 }

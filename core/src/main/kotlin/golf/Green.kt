@@ -7,47 +7,58 @@ const val CUP_RADIUS = .054
 
 enum class CupResult { NONE, DIRECT, RIM, LIP_OUT }
 
-// Passive assistance is confined to the last few centimetres of ground roll.
-// No flag position or distance is passed to the launch model.
+// A rolling centre crossing the opening always scores. Sweep each segment
+// so even a fast glancing putt cannot jump over a short chord in one tick.
 internal object Cup {
     fun result(delta:V,velocity:V,travel:Double):CupResult {
-        val distance=delta.length()
-        if(distance>.22) return CupResult.NONE
-        val speed=velocity.length()
-        val along=delta dot velocity.unit()
-        if(along<0 && distance>CUP_RADIUS) return CupResult.NONE
-        val miss=abs((delta cross velocity.unit()).z)
-        val slow=(1-speed/2.65).coerceIn(0.0,1.0)
-        val reach=CUP_RADIUS+.145*slow-.024*(1-slow).pow(5)
-        // A centre strike can carry speed. A glancing one needs more time
-        // above the opening. Test along the segment, not just at its end.
-        if(speed<=2.65 && miss<=reach &&
-            along<=sqrt(max(0.0,reach*reach-miss*miss))+travel &&
-            (speed>.015 || distance<=reach)) {
-            return if(miss<=.038) CupResult.DIRECT else CupResult.RIM
+        val direction=velocity.unit()
+        val along=delta dot direction
+        val closest=delta-direction*along.coerceIn(0.0,travel)
+        val miss=abs((delta cross direction).z)
+        if(closest.length()<=CUP_RADIUS) {
+            return if(miss<=CUP_RADIUS-BALL_RADIUS) CupResult.DIRECT else CupResult.RIM
         }
-        if (speed in .7..3.25 && miss in 0.034..0.083 && along in 0.0..travel)
-            return CupResult.LIP_OUT
+        // Only an outer graze can lip out. Never reject a centre crossing.
+        if(along in 0.0..travel && miss<CUP_RADIUS+BALL_RADIUS) return CupResult.LIP_OUT
         return CupResult.NONE
     }
 
-    // Append ground samples for the entry line and an optional roll around
-    // the lip. The visual drop starts only after the ball reaches the opening.
-    fun finish(path:MutableList<V>,centre:V,p:V,v:V,rim:Boolean):Double {
-        val offset=p-centre
-        val side=if ((offset cross v).z<0) -1.0 else 1.0
-        val turn=if(rim) side*PI*.91 else 0.0
-        val steps=if(rim) 40 else 15
+    // Follow the incoming tangent to the lip. Preserve the entry side and
+    // roll around the rim before dropping. Never tween a short putt to centre.
+    data class Entry(val index:Int,val roll:Double)
+    fun finish(path:MutableList<V>,centre:V,p:V,v:V,rim:Boolean):Entry {
+        val heading=v.unit()
+        val along=(centre-p) dot heading
+        val miss=abs(((centre-p) cross heading).z)
+        val advance=if((centre-p).length()<=CUP_RADIUS) 0.0 else
+            max(0.0,along-sqrt(max(0.0,CUP_RADIUS*CUP_RADIUS-miss*miss)))
+        val at=p+heading*advance
         var extra=0.0
-        for(i in 1..steps) {
-            val f=i.toDouble()/steps
-            val theta=turn*f*f
-            val factor=(1-f)*(if(rim) 1+.55*f else 1.0)
-            val position=centre+V(offset.x*cos(theta)-offset.y*sin(theta),
-                offset.x*sin(theta)+offset.y*cos(theta))*factor
-            extra+=(position-path.last()).length()
-            path.add(position)
+        fun append(point:V) {
+            extra+=(point-path.last()).length()
+            path.add(point)
         }
-        return extra
+        if(advance>0) append(at)
+        val entryIndex=path.lastIndex
+        val offset=at-centre
+        val turn=if((offset cross heading).z<0) -1.0 else 1.0
+        val count=if(rim) 36 else 14
+        for(i in 1 until count) {
+            val t=i.toDouble()/count
+            val radial=if(rim) {
+                // Angular momentum determines the side and length of the orbit.
+                val grazing=(miss/CUP_RADIUS).coerceIn(0.0,1.0)
+                val theta=turn*PI*(.38+.66*grazing+.15*min(1.0,v.length()/2))*t
+                val fall=((t-.58)/.42).coerceIn(0.0,1.0)
+                V(offset.x*cos(theta)-offset.y*sin(theta),
+                    offset.x*sin(theta)+offset.y*cos(theta))*(1-.22*t-.78*fall*fall)
+            } else {
+                // Tangent-continuous entry with a little forward travel inside the cup.
+                offset*(1-smooth(t))+heading*(offset.length()*1.7*t*(1-t)*(1-t))
+            }
+            append(centre+radial)
+        }
+        append(centre)
+        return Entry(entryIndex,extra)
     }
 }
