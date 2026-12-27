@@ -28,7 +28,10 @@ class Scenery internal constructor(hole:Hole) {
                 place(Landmark.REEF,23,142,6.2,8.4,5.7)
                 place(Landmark.REEF,26,279,7.6,10.0,7.6)
             }
-            Site.SAIL -> place(Landmark.BOATHOUSE,-9,136,9.0,7.0,13.0)
+            Site.SAIL -> {
+                place(Landmark.BOATHOUSE,-9,136,9.0,7.0,13.0)
+                place(Landmark.YACHT,34,189,15.0,4.7,26.0)
+            }
             Site.MILL -> place(Landmark.MILL,-6,130,6.6,6.6,33.0)
             Site.RETURN -> place(Landmark.BOATHOUSE,-5,260,10.0,6.2,10.0)
             Site.BEACON -> place(Landmark.TOWER,-2,197,6.0,6.0,31.0)

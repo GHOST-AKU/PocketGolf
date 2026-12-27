@@ -141,6 +141,7 @@ object SimulationCore {
             val normal=n*(n dot velocity)
             val rebound=when(hit.kind) {
                 ImpactKind.TRUNK -> .34
+                ImpactKind.CANVAS -> .11
                 ImpactKind.ROCK -> .56
                 else -> .47
             }

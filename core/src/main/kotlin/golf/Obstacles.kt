@@ -4,7 +4,7 @@ import kotlin.math.*
 
 enum class ImpactKind(val label:String) {
     LEAVES("穿过树冠"), TRUNK("撞到树干"), ROCK("礁石反弹"),
-    WALL("墙面反弹"), ROOF("屋顶反弹"), SAIL("碰到风车叶片")
+    WALL("墙面反弹"), ROOF("屋顶反弹"), SAIL("碰到风车叶片"), CANVAS("碰到船帆")
 }
 
 data class Impact(val index:Int, val kind:ImpactKind, val name:String)
@@ -54,7 +54,7 @@ class Tree(base:V,val species:Species,val radius:Double,val height:Double) :
     }
 }
 
-enum class Material { PLASTER, TILE, GLASS, SLATE, ROCK, BLADE, BRASS, TIMBER }
+enum class Material { PLASTER, TILE, GLASS, SLATE, ROCK, BLADE, BRASS, TIMBER, CANVAS, HULL }
 class Face(val points:List<V>,val material:Material,inside:V) {
     val normal:V
     val offset:Double
@@ -91,7 +91,7 @@ class Solid(val faces:List<Face>,val kind:ImpactKind) {
 
 enum class Landmark(val title:String) {
     REEF("礁石"), BOATHOUSE("船屋"), MILL("风车"), TOWER("灯塔"),
-    SALT_HOUSE("盐仓"), GATE("闸楼"), CLUBHOUSE("会所")
+    SALT_HOUSE("盐仓"), GATE("闸楼"), CLUBHOUSE("会所"), YACHT("帆船")
 }
 
 class Building(base:V,val type:Landmark,val halfX:Double,val halfY:Double,val height:Double,
@@ -106,24 +106,31 @@ class Building(base:V,val type:Landmark,val halfX:Double,val halfY:Double,val he
         return best
     }
 
-    // Walkers give walls a little clearance. An endpoint by the wall can
-    // depart its own bounding box (a tower footprint is smaller than its box).
+    // Clip a walking segment against the convex foundation. If a shot
+    // finished against a wall, only shrink the clearance to that endpoint.
+    // It may then move away from the wall, never through the building.
+    private val foundation=solids.first().faces.first().points
+    private val normals=foundation.indices.map { i ->
+        val edge=foundation[(i+1)%foundation.size]-foundation[i]
+        V(edge.y,-edge.x).unit()
+    }
     fun blocksWalk(a:V,b:V):Boolean {
-        val w=halfX+.12
-        val h=halfY+.12
-        fun near(p:V)=abs(p.x-origin.x)<w && abs(p.y-origin.y)<h
-        if(near(a) || near(b)) return false
+        if(max(a.x,b.x)<origin.x-halfX-.2 || min(a.x,b.x)>origin.x+halfX+.2 ||
+            max(a.y,b.y)<origin.y-halfY-.2 || min(a.y,b.y)>origin.y+halfY+.2) return false
+        fun distance(p:V,i:Int)=(p.x-foundation[i].x)*normals[i].x+(p.y-foundation[i].y)*normals[i].y
+        val inset=minOf(.12,foundation.indices.maxOf { distance(a,it) }-1e-5,
+            foundation.indices.maxOf { distance(b,it) }-1e-5)
         var lo=0.0
         var hi=1.0
-        fun axis(p:Double,d:Double,r:Double):Boolean {
-            if(abs(d)<1e-10) return abs(p)<=r
-            val t0=(-r-p)/d
-            val t1=(r-p)/d
-            lo=max(lo,min(t0,t1))
-            hi=min(hi,max(t0,t1))
-            return lo<=hi
+        for(i in foundation.indices) {
+            val u=distance(a,i)-inset
+            val v=distance(b,i)-inset
+            if(u>0 && v>0) return false
+            if(u<=0 && v<=0) continue
+            if(u>0) lo=max(lo,u/(u-v)) else hi=min(hi,u/(u-v))
+            if(lo>hi) return false
         }
-        return axis(a.x-origin.x,b.x-a.x,w) && axis(a.y-origin.y,b.y-a.y,h)
+        return true
     }
 }
 
@@ -148,6 +155,22 @@ internal fun building(origin:V,type:Landmark,rx:Double,ry:Double,h:Double):Build
     fun band(z1:Double,z2:Double,k1:Double,k2:Double,m:Material) =
         shell(circle(z1,k1),circle(z2,k2),m,if(m==Material.TILE) ImpactKind.ROOF else ImpactKind.WALL)
     when(type) {
+        Landmark.YACHT -> {
+            // Moored broadside. The two triangular sail panels have thickness
+            // and a slight rake, so they can be seen and struck from either side.
+            fun deck(z:Double,k:Double)=listOf(V(-rx,-ry,z),V(rx*.52,-ry,z),
+                V(rx,0.0,z),V(rx*.52,ry,z),V(-rx,ry,z)).map {
+                origin+V(it.x*k,it.y*k,it.z)
+            }
+            shell(deck(-.8,.8),deck(2.1,1.0),Material.HULL,ImpactKind.WALL)
+            shell(rect(2.1,.30,.30),rect(h,.30,.30),Material.TIMBER,ImpactKind.WALL)
+            fun sail(a:V,b:V,c:V) {
+                fun face(y:Double)=listOf(a,b,c).map { origin+it+V(y=y) }
+                shell(face(-.1),face(.1),Material.CANVAS,ImpactKind.CANVAS)
+            }
+            sail(V(-rx*.96,ry,3.0),V(-.8,-.4,3.0),V(-.8,0.0,h-.6))
+            sail(V(.85,-.4,3.0),V(rx*.91,-ry,3.0),V(.85,0.0,h*.80))
+        }
         Landmark.REEF -> {
             shell(circle(-4.0,1.0,7),circle(h,.52,7),Material.ROCK,ImpactKind.ROCK)
         }

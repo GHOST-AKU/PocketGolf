@@ -4,25 +4,25 @@ import kotlin.math.*
 
 // Hand-placed terrain. The z datum belongs to each hole, distances and heights
 // are metres. Positive y points to the pin. No random seed or par selects a slope.
-enum class Site(val title:String, val difficulty:Int, val signature:String) {
-    TIDE("初潮",1,"低潮浅滩"),
-    CRESCENT("月牙湾",2,"弯月左岸"),
-    REEFS("双礁",3,"双礁夹道"),
-    PINES("松风岭",3,"翻越松脊"),
-    SAIL("白帆港",2,"帆库背风坡"),
-    ISLE("鹭岛",4,"环湖岛果岭"),
-    SPIT("长汀",3,"双岸沙洲"),
-    MILL("风车丘",4,"风车高台"),
-    RETURN("归航",3,"下坡入港"),
-    BEACON("灯塔岬",4,"岬角盲坡"),
-    SALT("盐田",3,"阶梯盐池"),
-    SHELL("贝壳滩",2,"贝壳碗坡"),
-    LOCK("潮门",5,"双闸窄道"),
-    GROVE("橘林坡",3,"果园狗腿"),
-    CURRENT("北回流",5,"逆折河谷"),
-    MIRROR("静水湾",2,"镜湖缓坡"),
-    CLIFF("海崖",5,"悬崖落差"),
-    CLUB("暮港",4,"会所双湾")
+enum class Site(val title:String, val difficulty:Int, val signature:String, val openingDegrees:Int) {
+    TIDE("初潮",1,"低潮浅滩",0),
+    CRESCENT("月牙湾",2,"弯月左岸",-12),
+    REEFS("双礁",3,"双礁夹道",2),
+    PINES("松风岭",3,"翻越松脊",8),
+    SAIL("白帆港",2,"帆库背风坡",-10),
+    ISLE("鹭岛",4,"环湖岛果岭",-2),
+    SPIT("长汀",3,"双岸沙洲",6),
+    MILL("风车丘",4,"风车高台",-10),
+    RETURN("归航",3,"下坡入港",-4),
+    BEACON("灯塔岬",4,"岬角盲坡",-14),
+    SALT("盐田",3,"阶梯盐池",9),
+    SHELL("贝壳滩",2,"贝壳碗坡",2),
+    LOCK("潮门",5,"双闸窄道",0),
+    GROVE("橘林坡",3,"果园狗腿",17),
+    CURRENT("北回流",5,"逆折河谷",-7),
+    MIRROR("静水湾",2,"镜湖缓坡",5),
+    CLIFF("海崖",5,"悬崖落差",-6),
+    CLUB("暮港",4,"会所双湾",-8)
 }
 
 val Hole.district:String get() = when(site) {
@@ -43,7 +43,8 @@ internal fun smooth(t:Double):Double = when {
 // A plateau step has two horizontal tangents. Shear offsets its crest across
 // the fairway. Domes have compact support and a continuous first derivative.
 private class Land {
-    private val forms=mutableListOf<(Double,Double)->Double>()
+    private fun interface Form { fun at(x:Double,y:Double):Double }
+    private val forms=mutableListOf<Form>()
     fun terrace(start:Int, end:Int, rise:Double, shear:Double=0.0) {
         forms.add { x,y -> rise*smooth((y+shear*x-start)/(end-start)) }
     }
@@ -57,7 +58,7 @@ private class Land {
     }
     fun height(x:Double,y:Double):Double {
         var z=0.0
-        for (i in forms.indices) z+=forms[i](x,y)
+        for (i in forms.indices) z+=forms[i].at(x,y)
         return z
     }
 

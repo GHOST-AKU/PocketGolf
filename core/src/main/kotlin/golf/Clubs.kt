@@ -44,3 +44,6 @@ enum class Club(val code:String, val label:String, val metres:Int, val speed:Dou
         }
     }
 }
+
+// Shared by the game and tee guide. A saved player selection still has priority.
+fun Round.defaultClub()=if(hole().par==3) Club.recommend(this) else Club.DRIVER
