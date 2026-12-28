@@ -1,16 +1,16 @@
 # Pocket Golf
 
-这是 Pocket Golf 0.10.1 的 Godot 渲染实验分支。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
+Pocket Golf 0.10.2 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
 
-![第 6 洞在同一杆的同一时刻切换六个镜头](docs/godot-0.10.1.jpg)
+3D 视图使用 OpenGL ES 3.0，按当前球洞生成地形、建筑、树林与地表纹理。APK 无需携带 Godot 引擎和整套预生成场景。俯视图、文字和球仍以屏幕原始分辨率绘制。
 
-Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。使用同一签名安装会更新 0.8。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。使用同一签名安装会更新 0.8 或 0.10.1。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
 
-## 0.10.1 选择机位
+## 选择机位
 
 点球场右上角的「电影」可直接选镜头。球后从击球处看向旗位，追球沿球路向前跟进，箱庭保留整个球道的斜向视野，侧看便于比较弹道高度，俯视锁定垂直视图，电影会根据越水、碰撞和落点运镜。飞行中也能切换。选择会保存在本机，回到下一杆时先展开俯视瞄准图。
 
-上图由桌面 Godot 渲染，只展示球场层。手机端保留原生矢量俯视图、球旗和交互层。长按左上角旗标可在调试包中查看 3D 渲染状态和连续运镜时的帧间隔。详见[架构、场景生成和性能复测](docs/GODOT-0.10.1.zh-CN.md)。
+移动端 3D 缓冲区宽度最高 900 像素。主球场裁掉界面遮住的上下区域，先画地形，再利用深度测试跳过被遮住的海天像素。帧率和功耗取决于设备，需要在手机上测量。旧版 [Godot 实验分支](https://github.com/GHOST-AKU/PocketGolf/tree/feature/0.10.1-godot) 保留了原有实现。
 
 ## 看球场
 
@@ -65,6 +65,8 @@ Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocket
 ./gradlew :core:test :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+精简包用 `./gradlew :app:assembleRelease` 构建，启用 R8 和资源裁剪。安装前需要用原来的密钥签名。
 
 Robolectric 首次需要下载 Android 15 框架。已缓存时可追加 `-Drobolectric.dependency.dir=/path/to/sdk-jars`。界面测试输出到 `app/build/screens/`。可用以下命令导出传感器合成测试的无声演示，步行时间经过压缩。
 

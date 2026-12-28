@@ -53,7 +53,7 @@ private fun palette(site:Site)=when(site) {
 class Terrain private constructor(private val hole:Hole) {
     companion object { fun render(h:Hole)=Terrain(h) }
 
-    private val mesh=ReliefMesh(hole)
+    private val mesh by lazy(LazyThreadSafetyMode.NONE) { ReliefMesh(hole) }
     private val color=palette(hole.site)
     private val land=ArrayList<Draped>()
     private val turf=ArrayList<Draped>()

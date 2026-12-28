@@ -20,7 +20,7 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
     private val pixelsPerM=min(1536/(2*half),2176/extent)
     private val tw=ceil(half*2*pixelsPerM).toInt()
     private val th=ceil(extent*pixelsPerM).toInt()
-    private val texture=IntArray(tw*th)
+    private val atlas:Bitmap?
     private val origin=V(-half,hole.length+back)
     private val verts=ArrayList<Vertex>()
     private val faces=ArrayList<Tri>()
@@ -34,7 +34,7 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
         var vw=0f
     }
     private class Tri(val a:Vertex,val b:Vertex,val c:Vertex,val color:Int,val light:Float)
-    private val raster=DepthRaster(texture,tw,th)
+    private val raster:DepthRaster
     private val ink=Paint(Paint.ANTI_ALIAS_FLAG)
     private val background=Path()
     private val blit=Paint(Paint.FILTER_BITMAP_FLAG)
@@ -49,8 +49,14 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
     init {
         val diffuse=Bitmap.createBitmap(tw,th,Bitmap.Config.ARGB_8888)
         surface(Canvas(diffuse),MapCamera(origin,0f,0f,pixelsPerM.toFloat(),0.0,0.0),tw.toFloat(),th.toFloat())
-        diffuse.getPixels(texture,0,tw,0,0,tw,th)
-        diffuse.recycle()
+        // GLUtils uploads the original Bitmap directly. Only the CPU rasterizer
+        // needs a second, addressable array of pixels.
+        atlas=if(gpu) diffuse else null
+        val pixels=if(gpu) IntArray(0) else IntArray(tw*th).also {
+            diffuse.getPixels(it,0,tw,0,0,tw,th)
+            diffuse.recycle()
+        }
+        raster=DepthRaster(pixels,tw,th)
         ground()
         if(gpu) packGround()
         hole.scenery.objects.filterIsInstance<Building>().forEach(::building)
@@ -72,7 +78,7 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
         }
     }
 
-    fun uploadData()=GolfData(tw,th,texture,batches)
+    fun uploadData()=GolfData(checkNotNull(atlas),batches)
 
     // Position, averaged normal, colour (black selects turf), atlas UV.
     private fun write(out:FloatArray,i:Int,v:Vertex,color:Int=0,light:Float=0f) {

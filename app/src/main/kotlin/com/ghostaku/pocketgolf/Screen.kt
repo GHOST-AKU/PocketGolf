@@ -406,7 +406,6 @@ private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
 private fun BoxScope.Diagnostics(a: MainActivity,r: Round) {
     Column(Modifier.align(Alignment.CenterStart).background(Paper.copy(alpha=.92f)).padding(10.dp)) {
         val m = a.meter
-        Label(a.bay?.bridge?.status ?: "原生渲染",12,Muted)
         Label(fmt("%s  %.1f Hz  %.2f rad/s",m.phase,m.hz,m.rate),12,Accent)
         Label("t = ${m.ns} ns · ${r.source.ifEmpty { "—" }} · ${r.credit}/${r.leg().required}",11)
         Canvas(Modifier.size(205.dp,64.dp)) {
@@ -538,9 +537,9 @@ fun PocketGolf(a: MainActivity) {
                 }
             }
         }
-    BoxWithConstraints(Modifier.fillMaxSize().then(dragInput)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Paper).then(dragInput)) {
         val h = maxHeight
-        val surface=courseSurface(r.hole(),a.bay?.bridge)
+        val surface=courseSurface(r.hole(),playfield=true)
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas

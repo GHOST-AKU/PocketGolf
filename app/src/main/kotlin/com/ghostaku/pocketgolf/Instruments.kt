@@ -125,7 +125,7 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: F
 internal fun Canvas.course(
     terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
     flight: Flight?, t: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList(),
-    tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseDisplay?=null,
+    tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseLink?=null,
     cameraMode:CameraMode=CameraMode.AUTO
 ) {
     val hole=r.hole()

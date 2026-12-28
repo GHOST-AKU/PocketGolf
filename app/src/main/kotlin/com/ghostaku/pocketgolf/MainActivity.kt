@@ -34,8 +34,6 @@ data class Flight(val from: Round, val shot: Shot) {
 }
 
 class MainActivity : ComponentActivity() {
-    internal var bay:GodotBay?=null
-        private set
     lateinit var cupAudio:CupAudio
         private set
     private val store by lazy { GolfDb.get(this) }
@@ -150,44 +148,11 @@ class MainActivity : ComponentActivity() {
                 round = next
             }
         }
-        val supported=Build.FINGERPRINT!="robolectric" &&
-            getSystemService(android.app.ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion>=0x30000
-        if(supported && !intent.getBooleanExtra("nativeRenderer",false)) {
-            try {
-                val host=GodotBay(this)
-                val root=host.mount()
-                root.addView(androidx.compose.ui.platform.ComposeView(this).apply {
-                    setContent { PocketGolf(this@MainActivity) }
-                },-1,-1)
-                setContentView(root)
-                bay=host
-            } catch(e:RuntimeException) {
-                android.util.Log.w("PocketGolf","Godot initialization failed",e)
-            } catch(e:LinkageError) {
-                android.util.Log.w("PocketGolf","Godot unavailable",e)
-            }
-        }
-        if(bay==null) setContent { PocketGolf(this) }
-    }
-
-    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        bay?.configuration(newConfig)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        bay?.start()
-    }
-
-    override fun onStop() {
-        bay?.stop()
-        super.onStop()
+        setContent { PocketGolf(this) }
     }
 
     override fun onResume() {
         super.onResume()
-        bay?.resume()
         active = true
         syncHealth()
     }
@@ -195,7 +160,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         cupAudio.close()
         input.stop()
-        bay?.destroy()
         super.onDestroy()
     }
 
@@ -203,7 +167,6 @@ class MainActivity : ComponentActivity() {
         active = false
         syncJob?.cancel()
         if (panel == Panel.SENSOR || panel == Panel.TOUCH) cancel()
-        bay?.pause()
         super.onPause()
     }
 

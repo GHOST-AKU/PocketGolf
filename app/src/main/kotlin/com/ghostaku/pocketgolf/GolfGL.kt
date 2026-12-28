@@ -3,13 +3,12 @@ package com.ghostaku.pocketgolf
 import android.graphics.Bitmap
 import android.opengl.GLES30.*
 import android.opengl.GLUtils
-import androidx.core.graphics.createBitmap
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal data class GolfBatch(val points:FloatArray,val indices:IntArray?=null,
     val far:IntArray?=null,val instances:FloatArray?=null)
-internal data class GolfData(val width:Int,val height:Int,val atlas:IntArray,val batches:List<GolfBatch>)
+internal data class GolfData(val atlas:Bitmap,val batches:List<GolfBatch>)
 internal data class ViewFrame(val cam:MapCamera,val width:Float,val height:Float)
 
 // Clip coordinates are the homogeneous form of MapCamera. The same divide
@@ -150,10 +149,7 @@ internal class GolfGL(data:GolfData) {
         val tex=IntArray(1)
         glGenTextures(1,tex,0)
         glBindTexture(GL_TEXTURE_2D,tex[0])
-        val image=createBitmap(data.width,data.height,Bitmap.Config.ARGB_8888)
-        image.setPixels(data.atlas,0,data.width,0,0,data.width,data.height)
-        GLUtils.texImage2D(GL_TEXTURE_2D,0,image,0)
-        image.recycle()
+        GLUtils.texImage2D(GL_TEXTURE_2D,0,data.atlas,0)
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR)
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR)
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
@@ -218,20 +214,26 @@ internal class GolfGL(data:GolfData) {
         }
     }
 
-    fun render(frame:ViewFrame,width:Int,height:Int) {
+    fun render(frame:ViewFrame,width:Int,height:Int,playfield:Boolean) {
         val (cam,w,h)=frame
         glViewport(0,0,width,height)
-        glClear(GL_DEPTH_BUFFER_BIT)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        // The main map is masked by the paper above and below the curved cut.
+        // The smaller course guide uses the entire texture.
+        if(playfield) {
+            glEnable(GL_SCISSOR_TEST)
+            glScissor(0,height/8,width,3*height/4+1)
+        }
         glUniform4f(axis,cam.ca.toFloat(),cam.sa.toFloat(),cam.cosPitch.toFloat(),cam.sinPitch.toFloat())
         glUniform4f(eye,cam.eye.x.toFloat(),cam.eye.y.toFloat(),cam.eye.z.toFloat(),cam.relief.toFloat())
         glUniform2f(anchor,2*cam.anchorX/w-1,1-2*cam.anchorY/h)
         glUniform4f(lens,2*cam.scale/w,2*cam.scale/h,cam.convergence.toFloat(),1/1800f)
         glUniform4f(sky,1-cam.horizon/h,cam.heading.toFloat(),cam.sinPitch.toFloat(),0f)
+        for(batch in batches) batch.draw(mode,cam.scale<1.12f)
+        // Draw the procedural sea and sky last so depth rejects covered fragments.
         glBindVertexArray(0)
         glUniform1i(mode,0)
-        glDisable(GL_DEPTH_TEST)
         glDrawArrays(GL_TRIANGLES,0,3)
-        glEnable(GL_DEPTH_TEST)
-        for(batch in batches) batch.draw(mode,cam.scale<1.12f)
+        if(playfield) glDisable(GL_SCISSOR_TEST)
     }
 }

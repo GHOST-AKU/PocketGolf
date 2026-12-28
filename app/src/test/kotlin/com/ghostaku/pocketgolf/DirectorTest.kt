@@ -28,16 +28,6 @@ class DirectorTest {
                     val p=f.world[j]
                     assertTrue("$mode $i $j",cam.x(p) in 49f..341f && cam.y(p) in 260f..615f)
                     assertTrue(cam.depth(p)*cam.convergence>-.9)
-                    assertEquals(20,ViewFrame(cam,390f,844f).uniforms(i).size)
-                }
-            }
-            System.getenv("GOLF_GODOT_VIEWS")?.let { path ->
-                val j=(f.touchdown*.55).toInt()
-                File(File(path).apply { mkdirs() },"$i.txt").printWriter().use { out ->
-                    for(mode in CameraMode.entries) {
-                        val cam=mode.view(start,h,Orbit(),0f,f,j.toFloat(),f.path[j],f.bank(j.toFloat()),390f,844f)
-                        out.println(ViewFrame(cam,390f,844f).uniforms(i).drop(1).joinToString(" "))
-                    }
                 }
             }
             val apex=f.path.indices.maxBy { f.path[it].z }
@@ -81,7 +71,7 @@ class UploadTest:CanvasTest() {
         for(i in listOf(0,5,7,13,16)) {
             val h=Bay.holes[i]
             val d=Terrain.render(h).uploadData()
-            assertEquals(d.width*d.height,d.atlas.size)
+            assertTrue(d.atlas.width>0 && d.atlas.height>0)
             val ground=d.batches.first()
             val points=ground.points
             val indices=ground.indices!!
@@ -94,14 +84,19 @@ class UploadTest:CanvasTest() {
             }
             assertEquals(h.scenery.objects.count { it is Tree },d.batches.sumOf { (it.instances?.size ?: 0)/5 })
             if(out!=null) dump(out,i,d)
+            d.atlas.recycle()
         }
     }
 
     private fun dump(out:File,i:Int,d:GolfData) {
         DataOutputStream(File(out,"$i.bin").outputStream().buffered()).use { stream ->
             with(stream) {
-                writeInt(d.width); writeInt(d.height)
-                d.atlas.forEach(::writeInt)
+                val w=d.atlas.width
+                val height=d.atlas.height
+                writeInt(w); writeInt(height)
+                val pixels=IntArray(w*height)
+                d.atlas.getPixels(pixels,0,w,0,0,w,height)
+                pixels.forEach(::writeInt)
                 writeInt(d.batches.size)
                 for(b in d.batches) {
                     writeInt(b.points.size)

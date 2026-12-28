@@ -20,9 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
 // The TextureView lives below the Canvas overlays. No frame is copied to the
 // CPU. Surface destruction transfers the texture to the owning GL thread.
 @Composable
-internal fun courseSurface(hole:Hole,bridge:GolfHost?=null):CourseDisplay? {
-    if(bridge!=null && !bridge.failed)
-        return remember(bridge,hole.site) { bridge.channel(golf.Bay.holes.indexOf(hole)) }
+internal fun courseSurface(hole:Hole,playfield:Boolean=false):CourseLink? {
     val view=LocalView.current
     val supported=remember(view) {
         view.isHardwareAccelerated &&
@@ -30,7 +28,7 @@ internal fun courseSurface(hole:Hole,bridge:GolfHost?=null):CourseDisplay? {
     }
     if(!supported) return null
     return key(hole.site) {
-        val link=remember { CourseLink(hole) }
+        val link=remember { CourseLink(hole,playfield) }
         AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
             TextureView(context).apply { surfaceTextureListener=link }
         })
@@ -38,13 +36,13 @@ internal fun courseSurface(hole:Hole,bridge:GolfHost?=null):CourseDisplay? {
     }
 }
 
-internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListener,CourseDisplay {
+internal class CourseLink(private val hole:Hole,private val playfield:Boolean):TextureView.SurfaceTextureListener {
     private var worker:RenderWorker?=null
     private var ready by mutableStateOf(false)
     private var failed by mutableStateOf(false)
     private var latest:ViewFrame?=null
 
-    override fun display(cam:MapCamera,w:Float,h:Float):Boolean {
+    fun display(cam:MapCamera,w:Float,h:Float):Boolean {
         if(failed) return false
         val frame=ViewFrame(cam,w,h)
         if(latest!=frame) {
@@ -53,12 +51,21 @@ internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListe
         }
         return ready
     }
-    override val loading get()=!ready && !failed
+    val loading get()=!ready && !failed
+
+    // Cap only the GL buffer. Compose still draws type, flags and ball at native resolution.
+    private fun bufferSize(texture:SurfaceTexture,width:Int,height:Int):Pair<Int,Int> {
+        val w=width.coerceIn(1,900)
+        val h=(height.toLong()*w/width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+        texture.setDefaultBufferSize(w,h)
+        return w to h
+    }
 
     override fun onSurfaceTextureAvailable(texture:SurfaceTexture,width:Int,height:Int) {
         ready=false
         failed=false
-        val renderer=RenderWorker(texture,hole,width,height)
+        val (w,h)=bufferSize(texture,width,height)
+        val renderer=RenderWorker(texture,hole,playfield,w,h)
         worker=renderer
         renderer.start {
             if(renderer===worker) failed=true
@@ -69,7 +76,8 @@ internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListe
         if(texture===worker?.texture) ready=true
     }
     override fun onSurfaceTextureSizeChanged(texture:SurfaceTexture,width:Int,height:Int) {
-        worker?.resize(width,height,latest)
+        val (w,h)=bufferSize(texture,width,height)
+        worker?.resize(w,h,latest)
     }
     override fun onSurfaceTextureDestroyed(texture:SurfaceTexture):Boolean {
         worker?.stop()
@@ -80,7 +88,7 @@ internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListe
 }
 
 private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
-                           private var width:Int,private var height:Int) {
+                           private val playfield:Boolean,private var width:Int,private var height:Int) {
     private val thread=HandlerThread("Bay-GL").apply { start() }
     private val handler=Handler(thread.looper)
     private val main=Handler(android.os.Looper.getMainLooper())
@@ -112,7 +120,7 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
                 check(surface!=EGL_NO_SURFACE && eglMakeCurrent(display,surface,surface,context))
                 // The mutable Canvas objects in this copy never cross threads.
                 val data=Terrain.render(hole).uploadData()
-                if(!closed) gl=GolfGL(data)
+                try { if(!closed) gl=GolfGL(data) } finally { data.atlas.recycle() }
             } catch(e:RuntimeException) { fail(e) }
         }
     }
@@ -137,7 +145,7 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
             val renderer=gl
             if(!closed && renderer!=null && frame!=null) {
                 try {
-                    renderer.render(frame,width,height)
+                    renderer.render(frame,width,height,playfield)
                     check(eglSwapBuffers(display,surface))
                 } catch(e:RuntimeException) { fail(e) }
             }
