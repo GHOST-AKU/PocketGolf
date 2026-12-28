@@ -200,7 +200,7 @@ internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back
                 CourseCharacter(hole)
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().height(338.dp)) {
-                    val surface=CourseSurface(hole)
+                    val surface=courseSurface(hole)
                     Canvas(Modifier.fillMaxSize().clickable { angled=!angled }) {
                         drawIntoCanvas {
                             val c=it.nativeCanvas

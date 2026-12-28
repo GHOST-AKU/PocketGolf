@@ -20,7 +20,9 @@ import java.util.concurrent.atomic.AtomicReference
 // The TextureView lives below the Canvas overlays. No frame is copied to the
 // CPU. Surface destruction transfers the texture to the owning GL thread.
 @Composable
-internal fun CourseSurface(hole:Hole):CourseLink? {
+internal fun courseSurface(hole:Hole,bridge:GolfHost?=null):CourseDisplay? {
+    if(bridge!=null && !bridge.failed)
+        return remember(bridge,hole.site) { bridge.channel(golf.Bay.holes.indexOf(hole)) }
     val view=LocalView.current
     val supported=remember(view) {
         view.isHardwareAccelerated &&
@@ -36,13 +38,13 @@ internal fun CourseSurface(hole:Hole):CourseLink? {
     }
 }
 
-internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListener {
+internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListener,CourseDisplay {
     private var worker:RenderWorker?=null
     private var ready by mutableStateOf(false)
     private var failed by mutableStateOf(false)
     private var latest:ViewFrame?=null
 
-    fun display(cam:MapCamera,w:Float,h:Float):Boolean {
+    override fun display(cam:MapCamera,w:Float,h:Float):Boolean {
         if(failed) return false
         val frame=ViewFrame(cam,w,h)
         if(latest!=frame) {
@@ -51,7 +53,7 @@ internal class CourseLink(private val hole:Hole):TextureView.SurfaceTextureListe
         }
         return ready
     }
-    val loading get()=!ready && !failed
+    override val loading get()=!ready && !failed
 
     override fun onSurfaceTextureAvailable(texture:SurfaceTexture,width:Int,height:Int) {
         ready=false

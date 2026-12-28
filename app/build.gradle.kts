@@ -8,12 +8,14 @@ android {
     namespace = "com.ghostaku.pocketgolf"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.ghostaku.pocketgolf.maps"
+        applicationId = "com.ghostaku.pocketgolf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.10.0"
+        versionCode = 12
+        versionName = "0.10.1"
     }
+    androidResources { noCompress += listOf("scn","turf") }
+    packaging { jniLibs.useLegacyPackaging = true }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -24,6 +26,7 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation(project(":core"))
+    implementation("org.godotengine:godot:4.7.2.stable")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")

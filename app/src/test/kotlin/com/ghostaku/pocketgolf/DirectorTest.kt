@@ -13,6 +13,42 @@ private fun replay(i:Int):Flight {
 }
 
 class DirectorTest {
+    @Test fun selectableCamerasShareTheReplayAndReturnToTheSamePlan() {
+        for((i,h) in Bay.holes.withIndex()) {
+            val start=plan(h)
+            val f=replay(i)
+            for(mode in CameraMode.entries) {
+                for(j in f.path.indices) {
+                    val bank=f.bank(j.toFloat())
+                    val cam=mode.view(start,h,Orbit(),0f,f,j.toFloat(),f.path[j],bank,390f,844f)
+                    if(bank==0f || mode==CameraMode.TOP) {
+                        assertEquals(start,cam)
+                        continue
+                    }
+                    val p=f.world[j]
+                    assertTrue("$mode $i $j",cam.x(p) in 49f..341f && cam.y(p) in 260f..615f)
+                    assertTrue(cam.depth(p)*cam.convergence>-.9)
+                    assertEquals(20,ViewFrame(cam,390f,844f).uniforms(i).size)
+                }
+            }
+            System.getenv("GOLF_GODOT_VIEWS")?.let { path ->
+                val j=(f.touchdown*.55).toInt()
+                File(File(path).apply { mkdirs() },"$i.txt").printWriter().use { out ->
+                    for(mode in CameraMode.entries) {
+                        val cam=mode.view(start,h,Orbit(),0f,f,j.toFloat(),f.path[j],f.bank(j.toFloat()),390f,844f)
+                        out.println(ViewFrame(cam,390f,844f).uniforms(i).drop(1).joinToString(" "))
+                    }
+                }
+            }
+            val apex=f.path.indices.maxBy { f.path[it].z }
+            if(f.bank(apex.toFloat())>.5f) {
+                assertEquals(6,CameraMode.entries.map {
+                    it.view(start,h,Orbit(),0f,f,apex.toFloat(),f.path[apex],f.bank(apex.toFloat()),390f,844f)
+                }.distinct().size)
+            }
+        }
+    }
+
     @Test fun orbitAndFlightKeepThePlayingLineInFrame() {
         val types=mutableSetOf<SequenceType>()
         for((i,h) in Bay.holes.withIndex()) {

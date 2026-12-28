@@ -406,6 +406,7 @@ private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
 private fun BoxScope.Diagnostics(a: MainActivity,r: Round) {
     Column(Modifier.align(Alignment.CenterStart).background(Paper.copy(alpha=.92f)).padding(10.dp)) {
         val m = a.meter
+        Label(a.bay?.bridge?.status ?: "原生渲染",12,Muted)
         Label(fmt("%s  %.1f Hz  %.2f rad/s",m.phase,m.hz,m.rate),12,Accent)
         Label("t = ${m.ns} ns · ${r.source.ifEmpty { "—" }} · ${r.credit}/${r.leg().required}",11)
         Canvas(Modifier.size(205.dp,64.dp)) {
@@ -437,6 +438,15 @@ fun PocketGolf(a: MainActivity) {
     }
     val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
     var angled by remember(current.id,current.shots) { mutableStateOf(false) }
+    var camera by remember { mutableStateOf(a.prefs.camera()) }
+    fun selectCamera(next:CameraMode) {
+        camera=next
+        a.prefs.camera(next)
+    }
+    fun setAngle(on:Boolean) {
+        if(on && camera==CameraMode.TOP) selectCamera(CameraMode.AUTO)
+        angled=on
+    }
     var orbit by remember(current.id,current.shots) { mutableStateOf(Orbit()) }
     val tilt=animateFloatAsState(if(angled) 1f else 0f,
         tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
@@ -512,7 +522,7 @@ fun PocketGolf(a: MainActivity) {
                     }
                     if(vertical) {
                         drag+=amount.y
-                        if(abs(drag)>size.height*.045f) angled=drag<0
+                        if(abs(drag)>size.height*.045f) setAngle(drag<0)
                     } else {
                         a.aim = (a.aim + amount.x/size.width*0.9).coerceIn(-1.25,1.25)
                         a.hint = ""
@@ -528,9 +538,9 @@ fun PocketGolf(a: MainActivity) {
                 }
             }
         }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Paper).then(dragInput)) {
+    BoxWithConstraints(Modifier.fillMaxSize().then(dragInput)) {
         val h = maxHeight
-        val surface=CourseSurface(r.hole())
+        val surface=courseSurface(r.hole(),a.bay?.bridge)
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas
@@ -548,7 +558,7 @@ fun PocketGolf(a: MainActivity) {
                         if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
                     } else if (lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface)
+                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface,camera)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -582,7 +592,14 @@ fun PocketGolf(a: MainActivity) {
         }
         if(mode==Panel.MAP && r.stage==Stage.PLAY) {
             ViewSwitch(angled,Modifier.align(Alignment.CenterEnd).offset(x=(-18).dp,y=h*.184f)) {
-                angled=!angled
+                setAngle(!angled)
+            }
+        }
+        if((mode==Panel.MAP && r.stage==Stage.PLAY) || mode==Panel.FLIGHT) {
+            CameraSelector(camera,h) { next ->
+                selectCamera(next)
+                orbit=Orbit()
+                if(mode==Panel.MAP) setAngle(next!=CameraMode.TOP)
             }
         }
         if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r)
@@ -592,5 +609,40 @@ fun PocketGolf(a: MainActivity) {
         if (mode == Panel.GUIDE) Atlas(a,r)
         if (mode == Panel.WALLET) StepBalance(a,r)
         if (mode == Panel.REVIEW) Review(a,a.review!!)
+    }
+}
+
+@Composable
+private fun BoxScope.CameraSelector(current:CameraMode,h:Dp,select:(CameraMode)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    if(expanded) {
+        BackHandler { expanded=false }
+        Box(Modifier.fillMaxSize().clickable(
+            interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+            indication=null,onClickLabel="关闭镜头选择") { expanded=false })
+    }
+    Column(Modifier.align(Alignment.TopEnd).offset(x=(-16).dp,y=h*.285f),
+        horizontalAlignment=Alignment.End) {
+        Box(Modifier.heightIn(min=48.dp).semantics { contentDescription="选择镜头，当前"+current.label }
+            .clickable(role=Role.Button) { expanded=!expanded },contentAlignment=Alignment.Center) {
+            Label(current.label+if(expanded) "  ⌃" else "  ⌄",14,Primary,weight=FontWeight.SemiBold,
+                modifier=Modifier.background(Paper.copy(alpha=.92f),CircleShape).padding(14.dp,7.dp))
+        }
+        if(expanded) {
+            Column(Modifier.background(Paper,androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(6.dp)) {
+                for(pair in CameraMode.entries.chunked(2)) Row {
+                    for(choice in pair) {
+                        val selected=choice==current
+                        Box(Modifier.size(78.dp,48.dp)
+                            .background(if(selected) Accent else Paper,CircleShape)
+                            .semantics { this.selected=selected }
+                            .clickable(role=Role.RadioButton) { expanded=false; select(choice) },
+                            contentAlignment=Alignment.Center) {
+                            Label(choice.label,15,if(selected) Color.White else Primary)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

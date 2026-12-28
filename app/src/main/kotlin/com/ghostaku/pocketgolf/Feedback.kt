@@ -15,6 +15,8 @@ class Options(context: Context) {
     fun select(id:Long,club:golf.Club) {
         prefs.edit { putLong("clubHole",id); putString("club",club.name) }
     }
+    internal fun camera()=CameraMode.entries.find { it.name==prefs.getString("camera",null) } ?: CameraMode.AUTO
+    internal fun camera(mode:CameraMode) { prefs.edit { putString("camera",mode.name) } }
     fun enabled(key: String) = prefs.getBoolean(key, key == "sound" || key == "haptic")
     fun set(key: String, value: Boolean) { prefs.edit { putBoolean(key, value) } }
 

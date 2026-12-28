@@ -54,6 +54,30 @@ class ProjectionTest {
     }
 }
 
+// Each Robolectric activity with a live Compose frame clock runs in its own worker.
+class CameraPickerTest:CanvasTest() {
+    @Test fun chooseFollowAndPlanWithoutChangingPlay() {
+        Robolectric.buildActivity(MainActivity::class.java).setup().use { ctrl ->
+            with(ctrl.get()) {
+                waitUntil { round!=null }
+                startSingle(5)
+                advance(500)
+                val saved=round
+                tap(.312f,.88f)
+                capture("camera-picker")
+                tap(.432f,.66f)
+                assertEquals(CameraMode.CHASE,Options(this).camera())
+                repeat(24) { advance(34) }
+                tap(.312f,.88f)
+                tap(.49f,.849f)
+                assertEquals(CameraMode.TOP,Options(this).camera())
+                assertEquals(saved,round)
+                assertEquals(0.0,aim,0.0)
+            }
+        }
+    }
+}
+
 class MapViewTest:CanvasTest() {
     private fun MainActivity.tiltSwipe(start:Float,end:Float,dx:Float=0f) {
         val view=content()
