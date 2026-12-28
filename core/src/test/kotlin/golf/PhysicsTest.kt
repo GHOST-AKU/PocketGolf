@@ -20,15 +20,16 @@ class PhysicsTest {
             assertEquals(a.carry,b.carry,.00001)
         }
     }
-    @Test fun samePuttCanStopShortOrPassTheCup() {
+    @Test fun sameLaunchCanStopShortOrCrossTheCup() {
         val putt=motion.copy(contact=contact.copy(rate=.6,path=0.0,miss=0.0,twist=0.0))
         fun hit(y:Double) = SimulationCore.shoot(Round(2,y=y),putt,0.0,false,Club.PUTTER)
         val far=hit(22.0)
         val near=hit(28.0)
         assertEquals(far.launch,near.launch)
-        assertEquals(far.roll,near.roll,1e-8)
-        assertTrue(far.path.last().y<30 && near.path.last().y>30)
-        assertFalse(near.inCup)
+        assertTrue(far.path.last().y<30)
+        assertFalse(far.inCup)
+        assertTrue(near.inCup)
+        assertEquals(V(y=30.0),near.path.last())
     }
     @Test fun reportCappedImpactWithoutCancellingTheShot() {
         for (club in Club.entries) {

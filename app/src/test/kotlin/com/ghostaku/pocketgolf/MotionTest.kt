@@ -1,7 +1,5 @@
 package com.ghostaku.pocketgolf
 
-import android.Manifest
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.hardware.Sensor
@@ -19,7 +17,6 @@ import kotlin.math.*
 class MotionTest : CanvasTest() {
     @Test fun motionToCup() {
         val app = RuntimeEnvironment.getApplication()
-        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
         val manager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
         fun device(type: Int) = ShadowSensor.newInstance(type).also {
             Shadows.shadowOf(it).setMaximumRange(40f)
@@ -28,7 +25,6 @@ class MotionTest : CanvasTest() {
         val orientation = device(Sensor.TYPE_GAME_ROTATION_VECTOR)
         val gyro = device(Sensor.TYPE_GYROSCOPE)
         val linear = device(Sensor.TYPE_LINEAR_ACCELERATION)
-        val counter = device(Sensor.TYPE_STEP_COUNTER)
         fun send(sensor: Sensor, vararg data: Float) {
             manager.sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor)
                 .setValues(data).setTimestamp(SystemClock.elapsedRealtimeNanos()).build(),sensor)
@@ -133,19 +129,11 @@ class MotionTest : CanvasTest() {
                 swing(false)
                 assertEquals(Stage.WALK,round!!.stage)
                 assertEquals(1,round!!.shots)
-                val service = Robolectric.buildService(WalkService::class.java).create()
-                service.get().onStartCommand(Intent().putExtra("round",round!!.id).putExtra("shot",1),0,1)
-                waitUntil { manager.listeners.isNotEmpty() }
-                send(counter,200f)
-                waitUntil { round!!.source == "counter" }
-                play(20)
                 val count = round!!.leg().remaining
-                repeat(count) {
-                    send(counter,201f+it)
-                    play(3)
-                }
+                kotlinx.coroutines.runBlocking { GolfDb.get(app).syncSteps(100,1000,2000,10000) }
+                waitUntil { wallet.available==10000L }
+                travel()
                 waitUntil { round!!.stage == Stage.ARRIVED }
-                service.destroy()
                 play(37)
                 tap(.5f)
                 waitUntil { round!!.stage == Stage.PLAY }

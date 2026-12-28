@@ -43,3 +43,33 @@ A regular shot latches once. Practice keeps the same reference and can use a fol
 The selected club is stored locally against the current hole id. Range influences suggestions only. The launch function accepts the club, lie, swing and input mode. A touch tap and the guide use the club's fixed reference fraction. Virtual impact pace, arc, misalignment, eccentricity and lie determine capped launch speed. Loft and estimated spin depend on the club and swing. These are game parameters and have not been calibrated against a launch monitor.
 
 The 120 Hz trajectory uses midpoint integration, quadratic drag relative to wind, decaying spin and Magnus lift. Ground impacts resolve normal restitution and tangential slip with a friction limit. Rolling accounts for slope and the surface. A rolling segment passing within 54 mm of the cup centre can drop at up to 1.25 m/s. A fast putt can overrun the hole. The course uses constant wind and simplified grade. PhysicsTest covers range independence and cup overrun. FreeGripTest covers mounting invariance, changes of plane, repeated takeaways and alternating passes.
+
+## Bay map branch 0.9
+
+The frozen prototype is tagged `v0.8-prototype`. The map branch has application ID `com.ghostaku.pocketgolf.maps` and its own Room store, preferences and Health Connect grants. The existing Kotlin namespace stays the same. Do not copy player state or use the prototype's package ID for this build.
+
+### World model
+
+Each hole has its own right-handed frame in metres. The tee is (0,0), the cup is (0,length), and positive x is to the right on the tee plan. `Site` selects authored terrain features, a five-level difficulty, a route description and a reference opening angle. The reference affects guidance only. The level shown on the guide never participates in launch or collision computations.
+
+`Landscape.kt` combines smooth terraces, local mounds and swales, a base grade, a putting surface with two independent break axes, bunker depressions, constant-level water and shore blends. A central difference estimates the downhill vector at the ball. `Hole.height` is the common height field for flight, roll, shot preview, guide profiles, map contours and the 3D scene. Each pond, bunker, island and green has a closed outline from `Bank.kt`. Its vertices are shared between lie classification and rendering. The route graph joins visible dry points, routes around convex building foundations, and treats the bridge as the connection between the island and the shore. Walking charges use horizontal route length at 0.65 m per step, including detours.
+
+### Integration
+
+The 120 Hz flight solver integrates in absolute coordinates, locates touchdown by bisection, and resolves normal restitution and tangential slip against the local surface. Replay samples carry clearance above the terrain. The solver sweeps the ball centre against nearby tree trunks, ellipsoid crowns and convex solids, testing the earliest hit against terrain contact. The renderer uses the same positions, crown dimensions and building faces. Foliage loses energy on entry. Solid surfaces reflect relative to the face normal. Slow balls on a roof get a small outward impulse to avoid an inaccessible lie. A fixed, deterministic spatial grid limits the number of candidates. Varying wind and moving parts are outside this version.
+
+The roll step projects gravity along the grade, applies surface resistance and keeps the ball on the ground. The low-speed steering inside 36 cm remains. In 0.9.1 every grounded centre crossing of the 54 mm radius opening scores at any speed. The solver checks touchdown and the closest point of each rolling segment, then records the entry point before animating a direct or rim drop. Only the outer shell of a ball whose centre misses can lip out. The close-up draws the ball at its full 21.335 mm radius until clipped and shaded inside the cup. The plan shares one minimum magnification for both diameters. Launch still takes only club, lie, swing and touch mode. A test covers the same inputs on two courses with different carry.
+
+### Camera
+
+The camera interpolates between a perpendicular orthographic plan and a pinhole projection. Its optical axis stays on the tee-to-pin heading. The perspective divide and the display relief gain both vanish on return to plan. The magnification of elevated features reaches 1.5 in a full-length view. Physics, readings and the guide remain in metres.
+
+Terrain keeps the original vector plan at zero pitch. A tilted view projects a sampled triangle surface and solid meshes for buildings, tree trunks and crowns. PerspectiveScene rasterizes triangles with a depth buffer, face lighting, distance haze and perspective-correct material lookup. The diffuse atlas contains turf colours, shores, markings and cast shadows. Pins, the ball and the aim guide are overlaid for visibility. The elevation solver is continuous while the rendered mesh samples it at finite resolution.
+
+The manual camera tweens for 680 ms. Tracking follows the ball over ground without rotating the shot direction. Putts do not initiate a flyover. Reduced motion disables automatic tilt. See [the course guide](MAPS-0.9.zh-CN.md).
+
+## 0.10 · Graphics and camera
+
+The map application retains its 0.9.1 application ID, database and game rules. The vector plan remains the default. A TextureView below the interface owns an ES 3 context on a worker thread. Each surface has its own atlas, terrain buffers, instanced vegetation, and render queue with one replaceable pending view. The Canvas path is retained for software displays and graphics initialization failures. Both paths use the same world sampling and homogeneous camera projection. In 3D the Canvas layer keeps the flag, forecast, ball and controls visible above terrain.
+
+Director.kt chooses a side and framing from the completed shot trajectory. Manual orbit, automatic playback and the close-up share the original replay clock. Shots that start rolling stay overhead by default. The close-up locks the cup centre for the last 18 cm. See [controls and verification](CINEMA-0.10.zh-CN.md).

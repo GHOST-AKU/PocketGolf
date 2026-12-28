@@ -56,19 +56,26 @@ private fun Canvas.drawBall() {
     restore()
 }
 
-private fun Canvas.pin(x: Float,y: Float, putt: Boolean, phase: Float) {
+internal fun Canvas.pin(x: Float,y: Float, putt: Boolean, phase: Float, radius:Float, foreshortening:Float=1f) {
     save()
     translate(x,y)
-    drawCircle(0f,0f,21f,paint(0x99ffffff,1.35f))
-    drawCircle(0f,0f,21f+phase*19f,paint(WHITE,1.5f).apply { alpha = ((1-phase)*220).toInt() })
+    if(!putt && radius<18f) {
+        drawCircle(0f,0f,21f,paint(0x99ffffff,1.35f))
+        drawCircle(0f,0f,21f+phase*19f,paint(WHITE,1.5f).apply { alpha = ((1-phase)*220).toInt() })
+    }
     if (!putt) {
         drawPath(path("M0 0 L31 12 L49 11 L27 8 Z"),paint(0x36405e14))
         drawOval(-8f,-4f,8f,4f,paint(INK))
         drawLine(0f,0f,0f,-55f,paint(INK,2.6f))
         drawPath(path("M1 -55 L40 -43 L1 -31Z"),paint(RED))
     } else {
-        drawCircle(0f,0f,14f,paint(WHITE))
-        drawCircle(0f,0f,12f,paint(INK))
+        // The cut edge, not the ring or the shadow, defines the opening.
+        scale(1f,foreshortening)
+        drawCircle(0f,0f,radius,paint(0xff0a1516))
+        drawArc(-radius*.93f,-radius*.92f,radius*.93f,radius*.92f,204f,132f,false,
+            paint(0xff49635b,radius*.115f))
+        drawArc(-radius*.97f,-radius*.97f,radius*.97f,radius*.97f,24f,132f,false,
+            paint(0xffdcf0d2,radius*.055f))
     }
     restore()
 }
@@ -90,10 +97,19 @@ private fun Canvas.ticks(x: Float,y: Float,r: Float,count: Int,alpha: Int,full: 
     restore()
 }
 
-private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,zoom: Float) {
+private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: Float) {
     save()
     translate(x,y)
     rotate(aim)
+    if (ballRadius>0f) {
+        drawCircle(0f,0f,32f,paint(0xbaffffff,1.4f))
+        ticks(0f,0f,46f,72,180,false)
+        drawPath(path("M-4 -44 L0 -55 L4 -44Z"),paint(INK))
+        drawCircle(1f,2f,ballRadius+1f,paint(0x50163415))
+        rollingBall(0f,0f,ballRadius,0.0,0f)
+        restore()
+        return
+    }
     drawCircle(0f,2f,48f,paint(0x19253f10))
     drawCircle(0f,0f,48f,paint(0x70ffffff))
     drawArc(-47f,-47f,47f,47f,202f,98f,false,paint(WHITE,2f))
@@ -101,50 +117,114 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,zoom: Float) 
     ticks(0f,0f,75f,96,220,false)
     drawPath(path("M-5 -69 L0 -82 L5 -69Z"),paint(INK))
     drawCircle(0f,0f,37f+10*pulse,paint(WHITE,1.5f).apply { alpha = ((1-pulse)*214).toInt() })
-    ball(0f,0f,32f + 4f*zoom)
+    ball(0f,0f,32f)
     restore()
 }
 
-private fun mix(a: Float,b: Float,f: Float) = a + (b-a)*f
 
 internal fun Canvas.course(
     terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
-    flight: Flight?, t: Float, close: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList()
+    flight: Flight?, t: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList(),
+    tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseLink?=null
 ) {
-    val cx = w/2
-    val base = h*0.738f
-    val range = h*0.414f
-    // Zoom around the pin, keeping it below the distance readout while rotating.
-    val walk = r.stage == Stage.WALK || r.stage == Stage.ARRIVED
-    val anchorX = if (walk) r.fromX else r.x
-    val anchorY = if (walk) r.fromY else r.y
-    val hole = r.hole()
-    val distance = hypot(anchorX,hole.length-anchorY).toFloat().coerceAtLeast(0.05f)
-    val angle = atan2(-anchorX,hole.length-anchorY).toFloat()
-    val ca = cos(angle)
-    val sa = sin(angle)
-    // Keep a wide miss or a detour in view even after a short approach.
-    var view = distance
-    fun include(p:V) {
-        val dx=p.x-anchorX
-        val dy=p.y-anchorY
-        val across=abs(dx*ca-dy*sa).toFloat()
-        val along=(dx*sa+dy*ca).toFloat()
-        view=max(view,max(across*range/(cx-24),along))
+    val hole=r.hole()
+    val walk=r.stage==Stage.WALK || r.stage==Stage.ARRIVED
+    val origin=if (walk) V(r.fromX,r.fromY) else r.pos()
+    val distance=(hole.cup-origin).length().coerceAtLeast(.001)
+    val angle0=atan2(-origin.x,hole.length-origin.y)
+    val turn=atan2(-r.x,hole.length-r.y)-angle0
+    val track=if(walk) ((progress-.38f)/.62f).coerceIn(0f,1f) else 0f
+    val focus=track*track*(3-2*track)
+    val angle=(angle0+atan2(sin(turn),cos(turn))*focus).toFloat()
+    val ca=cos(angle)
+    val sa=sin(angle)
+    val range=h*.414f
+    val normal=lensFor(distance).toFloat()
+    fun across(p:V)=((p.x-origin.x)*ca-(p.y-origin.y)*sa).toFloat()
+    fun along(p:V)=((p.x-origin.x)*sa+(p.y-origin.y)*ca).toFloat()
+    var view=normal
+    var cx=w/2
+    var base=h*.738f
+    val frame=(flight?.path?.lastIndex ?: 0)*t
+    val index=frame.toInt().coerceAtLeast(0)
+    val ballPosition=flight?.let {
+        val f=(frame-index).toDouble()
+        it.path[index]*(1-f)+it.path[min(index+1,it.path.lastIndex)]*f
     }
-    if (flight!=null) {
-        val points=flight.shot.path
-        for (i in points.indices step 16) include(points[i])
-        include(points.last())
-    } else if (walk) route.forEach { include(it) }
-    else forecast?.let { include(it.path.last()) }
-    val length = range/view
-    val ox = anchorX.toFloat()
-    val oy = anchorY.toFloat()
-    fun sx(x: Double, y: Double) = cx + ((x-ox)*ca-(y-oy)*sa).toFloat()*length
-    fun sy(x: Double, y: Double) = base - ((x-ox)*sa+(y-oy)*ca).toFloat()*length
-    val putt = hole.lie(V(anchorX,anchorY))==Lie.GREEN && close > 0.55f && view<=distance*1.25f
-    drawColor(PAPER.toInt())
+    if(walk) {
+        // Interpolate the projected landing point as well as scale. This keeps
+        // the destination on screen even when a long putt overshot the pin.
+        val cos0=cos(angle0)
+        val sin0=sin(angle0)
+        fun startX(p:V)=((p.x-origin.x)*cos0-(p.y-origin.y)*sin0).toFloat()
+        fun startY(p:V)=((p.x-origin.x)*sin0+(p.y-origin.y)*cos0).toFloat()
+        for(p in route) view=max(view,max(abs(startX(p))*range/(cx-27),startY(p)))
+        val startScale=range/view
+        view*= (lensFor(r.distance()).toFloat()/view).pow(focus)
+        val target=r.pos()
+        cx+=(1-focus)*startX(target)*startScale-across(target)*range/view
+        base-=(1-focus)*startY(target)*startScale-along(target)*range/view
+    }
+    if(flight!=null && ballPosition!=null) {
+        val ballX=across(ballPosition)
+        val ballY=along(ballPosition)
+        val initialScale=range/normal
+        // Pan past a long miss instead of pulling the tee camera back as clubs change.
+        val extent=w/2-32
+        val dx=ballX*initialScale
+        val dy=ballY*initialScale
+        cx+=dx.coerceIn(-extent,extent)-dx
+        base+=dy-dy.coerceIn(-h*.012f,range)
+        if (flight.feature) {
+            val gap=(ballPosition-flight.cup).length().toFloat()
+            val start=(flight.contact-flight.approach).coerceAtLeast(1)
+            val zoomIn=ease((frame-flight.approach)/start/.80f)
+            val zoomOut=if(flight.shot.inCup) 0f else ease((gap-.36f)/1.1f)
+            val f=zoomIn*(1-zoomOut)
+            val target=max(.58f,gap*2.65f).coerceAtMost(normal)
+            view=normal*(target/normal).pow(f)
+            val ppm=range/view
+            val weight=.5f*ease((gap-.18f)/.42f)
+            val tx=ballX*weight
+            val ty=mix(distance.toFloat(),ballY,weight)
+            // Zoom about the midpoint in world space to avoid overshooting on long chips.
+            cx=mix(cx,w/2-tx*ppm,f)
+            val oldPin=base-distance.toFloat()*initialScale
+            val newPin=h*.515f+(ty-distance.toFloat())*ppm
+            base=mix(oldPin,newPin,f)+distance.toFloat()*ppm
+        }
+    }
+    val plan=MapCamera(hole.world(origin),cx,base,range/view,angle.toDouble(),0.0)
+    // Prewarm the EGL layer under the vector plan. Never synchronously
+    // build a second copy of the mesh while the first upload is in progress.
+    val loading=gpu?.loading==true
+    if(loading) gpu?.display(plan,w,h)
+    val bank=if(!loading && autoTilt && flight!=null) flight.bank(frame) else 0f
+    val collision=if(bank>0 && flight!=null) bank*flight.impactFocus(frame) else 0f
+    val manual=when {
+        walk || loading -> 0f
+        flight==null -> tilt
+        !autoTilt -> 0f
+        flight.touchdown<2 -> tilt*ease(1f-t*4)
+        else -> tilt*(1-bank)*ease(1f-t*3)
+    }
+    val table=plan.table(hole,manual,w,h,orbit)
+    val camera=if(bank>0 && flight!=null && ballPosition!=null)
+        flight.direction.film(flight,table,frame,ballPosition,bank,w,h) else table
+    val slant=camera.pitch.toFloat()
+    val useGL=slant>0f && gpu?.display(camera,w,h)==true
+    val length=camera.scale
+    fun sx(x: Double, y: Double)=camera.x(x,y,if(slant==0f) 0.0 else hole.height(x,y))
+    fun sy(x: Double, y: Double)=camera.y(x,y,if(slant==0f) 0.0 else hole.height(x,y))
+    val px=sx(0.0,hole.length)
+    val py=sy(0.0,hole.length)
+    val putt=(view<=19f || r.putt()) && (!walk || focus>.6f)
+    // A single minimum magnification preserves the 108 : 42.67 ratio.
+    // Use local perspective scale at each point in a tilted view.
+    val localScale=if(putt) puttingScale(length) else length
+    val pinScale=if(putt) puttingScale(camera.lens(0.0,hole.length,hole.height(hole.cup)).toFloat()) else length
+    val cupRadius=(pinScale*CUP_RADIUS).toFloat()
+    val ballRadius=(localScale*BALL_RADIUS).toFloat()
     // Edge-to-edge map between two sweeping cuts. The type stays on the paper.
     val cut = Path().apply {
         moveTo(0f, h*0.283f)
@@ -154,59 +234,40 @@ internal fun Canvas.course(
         close()
     }
     save()
-    clipPath(cut)
+    if(useGL) clipOutPath(cut)
+    drawColor(PAPER.toInt())
+    restore()
     save()
-    translate(cx,base)
-    rotate(-Math.toDegrees(angle.toDouble()).toFloat())
-    scale(length,length)
-    translate(-ox,oy)
-    drawColor(0xff00ac68.toInt())
-    drawBitmap(terrain.bitmap,null,terrain.bounds,smooth)
+    clipPath(cut)
+    if(!useGL) terrain.draw(this,camera,w,h,stationary=flight==null && !walk && (tilt==0f || tilt==1f))
+    if (putt) greenMesh(hole,camera,w,h,pulse)
     restore()
-    if (putt) {
-        // Redraw the green at screen resolution, independent of the camera zoom.
-        val fade = ((close-0.55f)/0.45f).coerceIn(0f,1f)
-        drawRect(0f,0f,w,h,paint(LIME).apply {
-            alpha = (255*fade).toInt()
-        })
-        val ribbons = paint(0x212c9451,0.85f)
-        for (i in 0..26) {
-            val y = h*(i/29f)
-            val trace = Path()
-            trace.moveTo(0f,y)
-            trace.cubicTo(w*0.33f,y+42f*sin(i*0.22f),w*0.77f,y-44f,w,y-16f)
-            drawPath(trace,ribbons)
-        }
-        val line = paint(0x8a2a7c34,1.25f)
-        save()
-        rotate(Math.toDegrees(atan2(hole.downhill.x,hole.downhill.y)-angle).toFloat(),cx,h/2)
-        for (i in -5..5) for (j in -2..11) {
-            val x = cx + 44*i
-            val y = h*0.25f + 52*j + 13*(i%2) - pulse*52f
-            drawLine(x-4,y+3,x,y,line)
-            drawLine(x,y,x+4,y+3,line)
-        }
-        restore()
-    }
-    restore()
-    val px = sx(0.0,hole.length)
-    val py = sy(0.0,hole.length)
     if (!walk && flight == null && forecast!=null) {
         val line=Path()
         val end=forecast.path.last()
         val x=sx(end.x,end.y)
         val y=sy(end.x,end.y)
-        val tint = if (forecast.lie.penalty) RED else BLUE
+        val tint = if (forecast.lie.penalty || forecast.impacts.isNotEmpty()) RED else BLUE
         save()
         clipPath(cut)
         for ((i,p) in forecast.path.withIndex()) {
-            if (i==0) line.moveTo(cx,base) else line.lineTo(sx(p.x,p.y),sy(p.x,p.y))
+            if(i==0) line.moveTo(camera.x(hole.world(origin)),camera.y(hole.world(origin)))
+            else if(i%3==0 || i==forecast.path.lastIndex) {
+                val point=if(slant==0f) p else hole.world(p.copy(z=0.0))
+                line.lineTo(camera.x(point),camera.y(point))
+            }
         }
         drawPath(line,paint(0x85ffffff,4f))
         drawPath(line,paint(tint,2.5f).apply {
             pathEffect=DashPathEffect(floatArrayOf(4f,7f),-pulse*11)
             strokeCap=Paint.Cap.ROUND
         })
+        val obstruction=forecast.impacts.firstOrNull()
+        if(obstruction!=null) {
+            val point=hole.world(forecast.path[obstruction.index].copy(z=0.0))
+            drawCircle(camera.x(point),camera.y(point),6f,paint(WHITE))
+            drawCircle(camera.x(point),camera.y(point),4.6f,paint(RED))
+        }
         if (hypot(x-px,y-py)>16) {
             drawCircle(x,y,13f,paint(0x99ffffff))
             drawCircle(x,y,12f,paint(tint,2f))
@@ -214,25 +275,60 @@ internal fun Canvas.course(
         }
         restore()
     }
-    if (hypot(px-cx,py-base)>52f) pin(px,py,putt,pulse)
-    if (flight != null) {
-        val points = flight.shot.path
-        val index = (points.lastIndex*t).toInt().coerceIn(points.indices)
-        val trail = Path()
-        for (i in 0..index) {
-            val p = points[i]
-            val x = sx(p.x,p.y)
-            val y = sy(p.x,p.y) - p.z.toFloat()*min(length*.52f,6f)
-            if (i==0) trail.moveTo(x,y) else trail.lineTo(x,y)
+    if (py in h*.26f..h*.78f && px in 0f..w) pin(px,py,putt,pulse,cupRadius,camera.cosPitch.toFloat())
+    if (flight != null && ballPosition!=null) {
+        val points=flight.path
+        val p=ballPosition
+        val frac=frame-index
+        val next=min(index+1,points.lastIndex)
+        val z=p.z.toFloat()
+        val x=sx(p.x,p.y)
+        val y=sy(p.x,p.y)
+        val flying=hole.world(p)
+        val ballX=camera.x(flying)
+        val airborne=camera.y(flying)
+        val trail=Path()
+        // Leave only a short wake in a close-up, so the line cannot cover the cup.
+        val first=if(putt) max(0,index-15) else if(bank>.5f) max(0,index-96) else 0
+        for(i in first..index) {
+            val point=flight.world[i]
+            val u=camera.x(point)
+            val v=camera.y(point)
+            if(i==first) trail.moveTo(u,v) else trail.lineTo(u,v)
         }
-        drawPath(trail,paint(0x8bffffff,5f))
-        drawPath(trail,paint(BLUE,2.1f))
-        val p = points[index]
-        val z = p.z.toFloat()
-        val x = sx(p.x,p.y)
-        val y = sy(p.x,p.y)
-        drawOval(x-6,y-3,x+6,y+3,paint(0x98052416))
-        ball(x,y-min(length*.52f,6f)*z,(8+min(10f,z*1.8f) + 21*(1-t*7).coerceAtLeast(0f)) * if (flight.shot.inCup) ((1-t)*15).coerceIn(0f,1f) else 1f)
+        trail.lineTo(ballX,airborne)
+        save()
+        clipPath(cut)
+        if(putt) drawPath(trail,paint(0x59385352,1.65f))
+        else {
+            drawPath(trail,paint(0x8bffffff,5f))
+            drawPath(trail,paint(BLUE,2.1f))
+        }
+        restore()
+        flight.shot.impacts.lastOrNull { index-it.index in 0..42 }?.let {
+            val f=(index-it.index)/42f
+            val point=flight.world[it.index]
+            drawCircle(camera.x(point),camera.y(point),6f+22*f,paint(RED,2.6f).apply { alpha=(235*(1-f)).toInt() })
+        }
+        val sink=if(flight.shot.inCup) ease((frame-flight.shot.cupIndex)/
+            (points.lastIndex-flight.shot.cupIndex).coerceAtLeast(1)*2.5f-1.5f) else 0f
+        val airborneRadius=(8+min(9f,z*1.55f))*(1-.35f*collision)+21*(1-t*7).coerceAtLeast(0f)
+        val radius=if(putt && z<=0) ballRadius else airborneRadius
+        if(radius>.4f && sink<1f) {
+            if(sink==0f) drawOval(x-radius,y-radius*.65f+1.6f,x+radius,y+radius*.8f+1.6f,paint(0x7c052416))
+            val dist=flight.travelled[index]*(1-frac)+flight.travelled[next]*frac
+            val direction=points[next]-points[max(0,index-1)]
+            val turn=Math.toDegrees(atan2(direction.x,direction.y)-angle).toFloat()
+            if(z>0) ball(ballX,airborne,radius)
+            else {
+                val cy=y+sink*cupRadius*.22f
+                save()
+                if(sink>0) clipPath(Path().apply { addCircle(px,py,cupRadius,Path.Direction.CW) })
+                rollingBall(x,cy,radius,dist/BALL_RADIUS,turn)
+                if(sink>0) drawCircle(x,cy,radius+.5f,paint(0xff0a1516).apply { alpha=(255*sink).roundToInt() })
+                restore()
+            }
+        }
     } else if (walk) {
         val x = sx(r.x,r.y)
         val y = sy(r.x,r.y)
@@ -253,6 +349,8 @@ internal fun Canvas.course(
                 left-=steps[i]
             }
         }
+        save()
+        clipPath(cut)
         drawPath(trail,paint(INK,2f).apply { pathEffect=DashPathEffect(floatArrayOf(5f,6f),0f) })
         drawPath(visited,paint(BLUE,4f))
         drawCircle(x,y,18f,paint(0xbeffffff,1f))
@@ -260,8 +358,23 @@ internal fun Canvas.course(
         drawCircle(ux,uy,14f+24*pulse,paint(BLUE).apply { alpha = ((1-pulse)*110).toInt() })
         drawCircle(ux,uy,10f,paint(WHITE))
         drawCircle(ux,uy,7f,paint(BLUE))
+        restore()
         if (arrival > 0f) drawCircle(x,y,h*arrival,paint(LOCK))
-    } else sight(cx,base,aim,pulse,0f)
+    } else {
+        if(manual>0f) {
+            val at=hole.world(origin)
+            val x=camera.x(at)
+            val y=camera.y(at)
+            if(x in 0f..w && y in h*.285f..h*.74f) {
+                drawCircle(x,y,8f,paint(INK))
+                ball(x,y,7f)
+            }
+        }
+        val delta=Math.toRadians(aim.toDouble())+angle-camera.heading
+        val bearing=Math.toDegrees(atan2(sin(delta),cos(delta)*camera.cosPitch))
+        sight(cx,base,bearing.toFloat(),pulse,if(putt) ballRadius else 0f)
+    }
+    if(arrival<=0f) ruler(80f,h*.685f,length)
 }
 
 internal fun Canvas.instrument(w: Float,h: Float,m: Meter,power: Float,pulse: Float,green: Float,body: Boolean,left: Boolean) {

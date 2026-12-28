@@ -37,3 +37,24 @@ object Feedback {
     }
     fun arrive(context: Context) = play(context, 75, ToneGenerator.TONE_PROP_ACK)
 }
+
+class CupAudio(private val activity:MainActivity) {
+    private val output=android.media.SoundPool.Builder().setMaxStreams(3)
+        .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+    private val sounds=listOf(R.raw.lip,R.raw.plunk,R.raw.birdie,R.raw.ace).associateWith {
+        output.load(activity,it,1)
+    }
+    fun cue(resource:Int,ms:Long=0) {
+        if(!activity.hasWindowFocus()) return
+        if(activity.prefs.enabled("sound")) output.play(sounds.getValue(resource),.84f,.84f,1,0,1f)
+        if(ms>0 && activity.prefs.enabled("haptic")) {
+            @Suppress("DEPRECATION")
+            val vibrator=if(Build.VERSION.SDK_INT>=31)
+                activity.getSystemService(VibratorManager::class.java).defaultVibrator
+                else activity.getSystemService(Vibrator::class.java)
+            vibrator?.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+    fun close()=output.release()
+}

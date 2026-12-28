@@ -33,6 +33,8 @@ enum class Club(val code:String, val label:String, val metres:Int, val speed:Dou
                 r.putt() -> PUTTER
                 r.lie()==Lie.SAND -> WEDGE
                 r.holeIndex==0 && d<=30.0 -> CHIP
+                r.lie()==Lie.TEE && r.hole().site==Site.SHELL -> IRON9
+                r.lie()==Lie.TEE && r.hole().site==Site.MIRROR -> IRON7
                 d<=25.5 -> CHIP
                 d<=56 -> WEDGE
                 d<=113 -> IRON9
@@ -42,3 +44,6 @@ enum class Club(val code:String, val label:String, val metres:Int, val speed:Dou
         }
     }
 }
+
+// Shared by the game and tee guide. A saved player selection still has priority.
+fun Round.defaultClub()=if(hole().par==3) Club.recommend(this) else Club.DRIVER

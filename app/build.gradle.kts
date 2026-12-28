@@ -6,13 +6,13 @@ plugins {
 }
 android {
     namespace = "com.ghostaku.pocketgolf"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
-        applicationId = "com.ghostaku.pocketgolf"
+        applicationId = "com.ghostaku.pocketgolf.maps"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 11
+        versionName = "0.10.0"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -24,6 +24,7 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {
     implementation(project(":core"))
+    implementation("androidx.health.connect:connect-client:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.foundation:foundation")
@@ -38,5 +39,7 @@ tasks.withType<Test>().configureEach {
     maxHeapSize = "1700m"
     // Keep each native Robolectric display and Compose frame clock isolated.
     forkEvery = 1
+    // Keep coroutines and Compose on the same simulated Android clock.
+    systemProperty("kotlinx.coroutines.main.delay","true")
     System.getProperty("robolectric.dependency.dir")?.let { systemProperty("robolectric.dependency.dir", it) }
 }

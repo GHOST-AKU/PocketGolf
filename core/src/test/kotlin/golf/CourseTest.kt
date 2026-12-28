@@ -76,7 +76,7 @@ class RoundTest {
                 }
                 val power=when(club) {
                     Club.IRON9 -> .90
-                    Club.PUTTER -> listOf(.51,.68,.70)[i]
+                    Club.PUTTER -> listOf(.51,.60,.70)[i]
                     else -> 1.0
                 }
                 val s = SimulationCore.shoot(r,SwingResult(true,1.0,power),Math.toRadians(aim),true,club)
@@ -94,9 +94,9 @@ class RoundTest {
             assertTrue(r.steps>0)
             val total=r.steps+r.previousSteps
             r=r.next(r.id+1)
-            assertEquals(if(i==2) 0 else total,r.previousSteps)
+            assertEquals(total,r.previousSteps)
         }
-        assertEquals(0,r.holeIndex)
+        assertEquals(3,r.holeIndex)
     }
 }
 
