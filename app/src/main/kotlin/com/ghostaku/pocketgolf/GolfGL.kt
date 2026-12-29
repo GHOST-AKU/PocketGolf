@@ -5,6 +5,7 @@ import android.opengl.GLES30.*
 import android.opengl.GLUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 internal data class GolfBatch(val points:FloatArray,val indices:IntArray?=null,
     val far:IntArray?=null,val instances:FloatArray?=null)
@@ -70,6 +71,11 @@ float noiseAt(vec2 p){
 void main(){
     if(mode==0){
         float y=st.y-sky.x;
+        // The diorama is on a matte support. Fade to the horizon only
+        // when the shot camera is low enough to see the sea beyond it.
+        vec3 paper=vec3(.851,.949,.949);
+        float landscape=1.-smoothstep(1.02,1.48,sky.x);
+        if(landscape<=0.) { pixel=vec4(paper,1.); return; }
         // Broken reflections below the skyline. Quantise the short wave
         // trains along y, keeping the sea calm as the camera moves.
         float strip=floor(st.y*590.);
@@ -87,27 +93,34 @@ void main(){
             if(y>-.008*j && y<hill-.008*j)
                 color=mix(vec3(.53,.84,.87),vec3(.12,.62,.60),j*.5);
         }
-        pixel=vec4(color,1.);
+        pixel=vec4(mix(paper,color,landscape),1.);
         return;
     }
     vec3 color=rgb;
     if(mode==1){
         color=texture(turf,st).rgb;
-        vec3 N=normalize(n);
-        vec2 edge=min(st,1.-st);
-        float border=min(edge.x,edge.y);
-        color*=.87+.13*smoothstep(.002,.026,border);
-        float grade=clamp(dot(N.xy,vec2(-1.34,.86))+(N.z-1.)*1.5,-.52,.25);
-        if(color.b>color.g*.91 && color.b>color.r+.26){
-            float glint=sin(world.y*2.8+sin(world.x*.83)+sky.y)+sin(world.y*5.6-world.x*.43);
-            float visible=1.-smoothstep(.2,1.3,fwidth(world.y));
+        float footprint=max(length(dFdx(world.xy)),length(dFdy(world.xy)));
+        if(rgb.r>.5){
+            // Wet vertices have independent normals. A single reflection
+            // direction follows the camera, with no coloured rings at the coast.
+            float clear=1.-smoothstep(.09,1.15,footprint);
+            float wave=sin(dot(world.xy,vec2(.31,2.7))+sin(world.x*.67)+sky.y);
+            float streak=wave+sin(dot(world.xy,vec2(-.37,4.8))+.6*wave);
+            float glint=smoothstep(1.44,1.97,streak)*clear;
             float grazing=pow(clamp(sky.z,0.,1.),5.);
-            float reflection=clamp(.08+.22*grazing+.32*visible*smoothstep(1.4,2.,glint),0.,.68);
-            color=mix(color,vec3(.55,.94,1.),reflection);
+            float coast=1.-smoothstep(.0,.45,rgb.g);
+            color=mix(color,vec3(.09,.85,.86),.21*coast);
+            color=mix(color,vec3(.72,.97,1.),.23*grazing+.34*glint);
         }else{
-            float grain=(noiseAt(floor(world.xy*7.))-.5)*.046;
-            color*=1.+sky.z*(grade+grain*(1.-smoothstep(.04,.3,fwidth(world.y))));
-            color.b+=max(0.,-grade)*.082;
+            vec3 N=normalize(n);
+            float grade=clamp(dot(N.xy,vec2(-1.26,.84))+(N.z-1.)*1.34,-.46,.23);
+            float fine=1.-smoothstep(.06,.33,footprint);
+            float grain=(noiseAt(floor(world.xy*6.))-.5)*fine;
+            float sand=smoothstep(.16,.87,rgb.b);
+            float nap=sin(dot(world.xy,vec2(.86,.52)))*.012;
+            float flecks=mix(.052,.112,sand)*grain;
+            color*=1.+sky.z*(grade+flecks+nap*(1.-sand));
+            color.b+=max(0.,-grade)*.086;
         }
     }
     float haze=sky.z*clamp(1.-1./max(.1,1.+lens.z*depth),0.,.9);
@@ -144,6 +157,7 @@ internal class GolfGL(data:GolfData) {
     private val sky=uniform("sky")
     private val mode=uniform("mode")
     private val batches=data.batches.map(::Draw)
+    private val transientBuffers=intArrayOf(GL_DEPTH)
 
     init {
         val tex=IntArray(1)
@@ -163,6 +177,9 @@ internal class GolfGL(data:GolfData) {
         private val vao=IntArray(1)
         private val near=batch.indices?.size ?: (batch.points.size/11)
         private val far=batch.far?.size ?: 0
+        private val narrow=batch.points.size/11<=65535
+        private val indexType=if(narrow) GL_UNSIGNED_SHORT else GL_UNSIGNED_INT
+        private val elementBytes=if(narrow) 2 else 4
         private val copies=(batch.instances?.size ?: 0)/5
 
         private fun buffer(target:Int,count:Int)=ByteBuffer.allocateDirect(4*count)
@@ -171,6 +188,27 @@ internal class GolfGL(data:GolfData) {
                 glGenBuffers(1,id,0)
                 glBindBuffer(target,id[0])
             }
+        // Keep world positions in metres. Normals and colour are normalized
+        // bytes, texture coordinates are unsigned normalized shorts. This
+        // cuts vertex fetch from 44 to 24 bytes without quantizing the terrain.
+        private fun geometry(values:FloatArray) {
+            val bytes=buffer(GL_ARRAY_BUFFER,values.size/11*6)
+            for(k in values.indices step 11) {
+                bytes.putFloat(values[k]).putFloat(values[k+1]).putFloat(values[k+2])
+                for(j in 3..5) bytes.put((values[k+j]*127).roundToInt().coerceIn(-127,127).toByte())
+                bytes.put(0)
+                for(j in 6..8) bytes.put((values[k+j]*255).roundToInt().coerceIn(0,255).toByte())
+                bytes.put(0)
+                for(j in 9..10) bytes.putShort((values[k+j]*65535).roundToInt().coerceIn(0,65535).toShort())
+            }
+            bytes.rewind()
+            glBufferData(GL_ARRAY_BUFFER,bytes.capacity(),bytes,GL_STATIC_DRAW)
+            for(j in 0..3) glEnableVertexAttribArray(j)
+            glVertexAttribPointer(0,3,GL_FLOAT,false,24,0)
+            glVertexAttribPointer(1,3,GL_BYTE,true,24,12)
+            glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,true,24,16)
+            glVertexAttribPointer(3,2,GL_UNSIGNED_SHORT,true,24,20)
+        }
         private fun attributes(values:FloatArray,start:Int,stride:Int,vararg sizes:Int) {
             val bytes=buffer(GL_ARRAY_BUFFER,values.size)
             bytes.asFloatBuffer().put(values)
@@ -186,10 +224,15 @@ internal class GolfGL(data:GolfData) {
         init {
             glGenVertexArrays(1,vao,0)
             glBindVertexArray(vao[0])
-            attributes(batch.points,0,11,3,3,3,2)
+            geometry(batch.points)
             batch.indices?.let {
-                val bytes=buffer(GL_ELEMENT_ARRAY_BUFFER,near+far)
-                bytes.asIntBuffer().put(it).put(requireNotNull(batch.far))
+                val bytes=buffer(GL_ELEMENT_ARRAY_BUFFER,((near+far)*elementBytes+3)/4)
+                val overview=requireNotNull(batch.far)
+                if(narrow) {
+                    val shorts=bytes.asShortBuffer()
+                    for(index in it) shorts.put(index.toShort())
+                    for(index in overview) shorts.put(index.toShort())
+                } else bytes.asIntBuffer().put(it).put(overview)
                 glBufferData(GL_ELEMENT_ARRAY_BUFFER,bytes.capacity(),bytes,GL_STATIC_DRAW)
             }
             batch.instances?.let { attributes(it,4,5,3,2) }
@@ -200,7 +243,7 @@ internal class GolfGL(data:GolfData) {
             when {
                 far>0 -> {
                     glUniform1i(mode,1)
-                    glDrawElements(GL_TRIANGLES,if(wide) far else near,GL_UNSIGNED_INT,if(wide) near*4 else 0)
+                    glDrawElements(GL_TRIANGLES,if(wide) far else near,indexType,if(wide) near*elementBytes else 0)
                 }
                 copies>0 -> {
                     glUniform1i(mode,3)
@@ -235,5 +278,6 @@ internal class GolfGL(data:GolfData) {
         glUniform1i(mode,0)
         glDrawArrays(GL_TRIANGLES,0,3)
         if(playfield) glDisable(GL_SCISSOR_TEST)
+        glInvalidateFramebuffer(GL_FRAMEBUFFER,1,transientBuffers,0)
     }
 }

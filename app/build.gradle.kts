@@ -11,8 +11,9 @@ android {
         applicationId = "com.ghostaku.pocketgolf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.10.2"
+        versionCode = 14
+        versionName = "0.10.3"
+        resourceConfigurations += listOf("zh","en")
     }
     buildTypes {
         release {

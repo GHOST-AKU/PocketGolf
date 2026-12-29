@@ -9,16 +9,30 @@ data class Islet(val bank:Oval, val approach:V, val landing:V, val halfWidth:Dou
     fun onDeck(x:Double,y:Double)=x in approach.x..landing.x && abs(y-landing.y)<=halfWidth
 }
 
-enum class Bank { COVE, PAN, QUAY, SHELL, CRESCENT }
+enum class Bank { COVE, PAN, QUAY, SHELL, CRESCENT, LAGOON, BUNKER }
 
 // Local metres. The same closed footprint drives the map, ground, shot and walker.
 data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
                 val bend:Double=if(x<0) -.17 else .17,
                 val style:Bank=Bank.COVE, val level:Double?=null, val islet:Islet?=null) {
-    private val skew=if(style==Bank.COVE) 1.25*bend else 0.0
+    private val skew=when(style) {
+        Bank.COVE -> 1.25*bend
+        Bank.LAGOON -> 1.55*bend
+        Bank.BUNKER -> .88*bend
+        else -> 0.0
+    }
+    // Bounded harmonics preserve a single, navigable shore. Vary the inlets
+    // and finger bunkers without rotating the physics out of the map.
+    private val aspect=sin(x*.171+y*.077)
+    private val bay=cos(y*.051-x*.147)
+    private val hand=if(bend<0) -1.0 else 1.0
     private fun radius(c:Double,s:Double):Double {
         val ss=s*s
         return when(style) {
+            Bank.LAGOON -> 1.0 + .071*aspect*(1-2*ss) + .092*hand*(3-4*ss)*s +
+                .053*bay*(1-8*ss+8*ss*ss) + .025*c*(1-12*ss+16*ss*ss)
+            Bank.BUNKER -> 1.0 + (.105+.046*aspect)*hand*c*(1-4*ss) +
+                .068*bay*(3-4*ss)*s - .055*(1-8*ss+8*ss*ss) + .045*s
             Bank.CRESCENT -> 1.0
             Bank.COVE -> 1+bend*(3-4*ss)*s+abs(bend)*.41*(5-20*ss+16*ss*ss)*s
             Bank.PAN -> (c.pow(10)+s.pow(10)).pow(-.1)
@@ -51,16 +65,19 @@ data class Oval(val x:Double, val y:Double, val rx:Double, val ry:Double,
         return (r/radius(c/r,s/r)-1)*scale
     }
 
+    // Negative only inside the basin. A deck has water below it, an island does not.
+    fun waterDistance(px:Double,py:Double):Double {
+        val outer=bankDistance(px,py)
+        val island=islet ?: return outer
+        return max(outer,-island.bank.bankDistance(px,py))
+    }
+    fun near(px:Double,py:Double,pad:Double=0.0) =
+        px>=left-pad && px<=right+pad && py>=bottom-pad && py<=top+pad
+
     operator fun contains(p:V):Boolean {
-        if(p.x !in left..right || p.y !in bottom..top) return false
-        if(islet!=null && (p in islet.bank || islet.onDeck(p.x,p.y))) return false
-        var inside=false
-        for (i in 1..outline.lastIndex) {
-            val a=outline[i-1]
-            val b=outline[i]
-            if ((a.y>p.y)!=(b.y>p.y) && p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y)) inside=!inside
-        }
-        return inside
+        if(!near(p.x,p.y,.01*max(rx,ry))) return false
+        if(islet?.onDeck(p.x,p.y)==true) return false
+        return waterDistance(p.x,p.y)<0
     }
 
     fun crosses(a:V,b:V):Boolean {

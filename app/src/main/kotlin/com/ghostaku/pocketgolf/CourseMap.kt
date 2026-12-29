@@ -119,8 +119,8 @@ private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
                         val edge=(h.width*m).toFloat()
                         clipRect(-edge,-s.length-edge,edge,edge)
                     }
-                    drawPath(lake,paint(0xff42dfff,2f))
-                    drawPath(lake,paint(0xff1371ff))
+                    drawPath(lake,paint(0xff39dcd6,1.35f))
+                    drawPath(lake,paint(0xff078bd9))
                 }
                 o.islet?.let { island ->
                     drawPath(shape(island.bank),paint(0xff64e956))
@@ -129,7 +129,7 @@ private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
                         (island.landing.x*m).toFloat(),-s.length,paint(0xffffe6a1,1.1f))
                 }
             }
-            for(o in h.traps) drawPath(shape(o),paint(0xffffefaa))
+            for(o in h.traps) drawPath(shape(o),paint(0xffffe5a2))
             for(b in h.scenery.buildings) {
                 val x=(b.origin.x*m).toFloat()
                 val y=(-b.origin.y*m).toFloat()

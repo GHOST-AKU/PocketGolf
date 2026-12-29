@@ -14,10 +14,13 @@ import kotlin.math.*
  * buildings and visibility come from the world model at render time.
  */
 internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=false, surface:(Canvas,MapCamera,Float,Float)->Unit) {
-    private val half=hole.width*1.52
-    private val back=hole.margin*1.55
-    private val extent=hole.length+2*back
-    private val pixelsPerM=min(1536/(2*half),2176/extent)
+    private val block=CourseBlock(hole)
+    private val half=block.half
+    private val back=block.back
+    private val extent=block.extent
+    // Smaller bounds concentrate texels on the playing surface. The plan
+    // remains vector at every scale, independent of this one-hole texture.
+    private val pixelsPerM=min(1280/(2*half),2048/extent)
     private val tw=ceil(half*2*pixelsPerM).toInt()
     private val th=ceil(extent*pixelsPerM).toInt()
     private val atlas:Bitmap?
@@ -42,8 +45,6 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
     private var image:Bitmap?=null
     private var bounds=RectF()
 
-    private var columns=0
-    private var rows=0
     private val batches=mutableListOf<GolfBatch>()
 
     init {
@@ -58,7 +59,6 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
         }
         raster=DepthRaster(pixels,tw,th)
         ground()
-        if(gpu) packGround()
         hole.scenery.objects.filterIsInstance<Building>().forEach(::building)
         val trees=hole.scenery.objects.filterIsInstance<Tree>()
         if(!gpu) trees.forEach(::tree) else {
@@ -80,7 +80,7 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
 
     fun uploadData()=GolfData(checkNotNull(atlas),batches)
 
-    // Position, averaged normal, colour (black selects turf), atlas UV.
+    // Position, normal, material tint and atlas UV.
     private fun write(out:FloatArray,i:Int,v:Vertex,color:Int=0,light:Float=0f) {
         val k=i*11
         out[k]=v.p.x.toFloat()
@@ -92,25 +92,6 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
         for(j in 0..2) out[k+6+j]=((color ushr (16-8*j)) and 255)*(1+light)/255f
         out[k+9]=v.u/tw
         out[k+10]=v.v/th
-    }
-
-    private fun packGround() {
-        val points=FloatArray(verts.size*11)
-        verts.forEachIndexed { i,v -> write(points,i,v) }
-        fun indices(step:Int):IntArray {
-            val list=IntArray(columns*rows*6/(step*step))
-            var pos=0
-            for(y in 0 until rows step step) for(x in 0 until columns step step) {
-                val a=y*(columns+1)+x
-                val b=a+step
-                val c=a+step*(columns+1)
-                list[pos++]=a; list[pos++]=c; list[pos++]=b
-                list[pos++]=b; list[pos++]=c; list[pos++]=c+step
-            }
-            return list
-        }
-        batches+=GolfBatch(points,indices(1),indices(2))
-        verts.clear()
     }
 
     private fun packSolids(instances:FloatArray?=null) {
@@ -133,47 +114,99 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
     }
 
     private fun ground() {
-        // Extra sampling near the playable corridor, water edges and green.
-        val nx=if(gpu) 176 else 116
-        val ny=2*ceil(nx*extent/(4*half)).toInt()
-        columns=nx
-        rows=ny
-        fun axis(lo:Double,span:Double,count:Int,centres:List<Pair<Double,Double>>):DoubleArray {
-            val length=DoubleArray(count*4+1)
-            for(i in 1..length.lastIndex) {
-                val at=lo+span*(i-.5)/length.lastIndex
-                length[i]=length[i-1]+1+centres.maxOf { (p,r) -> max(0.0,1.0-abs(at-p)/r)*1.25 }
+        val mesh=SurfaceMesh(hole,block,gpu)
+        val batch=mesh.batch
+        val points=batch.points
+        if(gpu) batches+=batch else {
+            // Use the same cut triangles when no GLES 3 driver is available.
+            for(i in points.indices step 11) {
+                val point=V(points[i].toDouble(),points[i+1].toDouble(),points[i+2].toDouble())
+                vertex(point).normal=V(points[i+3].toDouble(),points[i+4].toDouble(),points[i+5].toDouble())
             }
-            var k=1
-            return DoubleArray(count+1) { i ->
-                val t=length.last()*i/count
-                while(k<length.lastIndex && length[k]<t) k++
-                lo+span*(k-1+(t-length[k-1])/(length[k]-length[k-1]))/length.lastIndex
+            val indices=checkNotNull(batch.indices)
+            for(i in indices.indices step 3)
+                faces+=Tri(verts[indices[i]],verts[indices[i+1]],verts[indices[i+2]],0,0f)
+        }
+        val rim=mesh.boundary
+        fun at(i:Int):V {
+            val k=i*11
+            return V(points[k].toDouble(),points[k+1].toDouble(),points[k+2].toDouble())
+        }
+        val floor=mesh.base
+        val unit=block.half
+        // Each stratum has a continuous contact surface across adjacent
+        // faces. The bottom is level regardless of the grade of the turf.
+        fun layers(p:V):Array<Vertex> {
+            val depth=p.z-floor
+            val sediment=.052*sin(p.x*.053+p.y*.027)+.018*sin(p.y*.149-p.x*.101)
+            val cap=min(depth*.30,unit*.035)
+            val clay=floor+(depth-cap)*(.68+sediment)
+            val shale=floor+(depth-cap)*(.36+.8*sediment)
+            return arrayOf(vertex(p),vertex(p.copy(z=p.z-cap*.19)),vertex(p.copy(z=p.z-cap)),
+                vertex(p.copy(z=clay)),vertex(p.copy(z=clay-depth*.044)),
+                vertex(p.copy(z=shale)),vertex(p.copy(z=floor+unit*.006)),vertex(p.copy(z=floor)))
+        }
+        val tones=longArrayOf(0xff135e42,0xff744532,0xffcb7850,0xffffcd84,0xffa6593e,0xff5e4644,0xff353741)
+        val water=longArrayOf(0xff42e6ed,0xff087faf,0xffe7b26b,0xffffdb9b,0xffae6245,0xff5e4644,0xff353741)
+        var a=layers(at(rim[0]))
+        for(k in rim.indices) {
+            val i=rim[k]
+            val j=rim[(k+1)%rim.size]
+            val b=layers(at(j))
+            val wet=points[i*11+6]>.5f || points[j*11+6]>.5f
+            val strata=if(wet) water else tones
+            val direction=when {
+                abs(a[0].p.x-b[0].p.x)<.0001 -> if(a[0].p.x>0) -.20f else .06f
+                a[0].p.y>hole.length -> .01f
+                else -> -.085f
             }
+            for(t in strata.indices) {
+                val color=strata[t].toInt()
+                faces+=Tri(a[t],b[t],a[t+1],color,direction)
+                faces+=Tri(b[t],b[t+1],a[t+1],color,direction)
+            }
+            a=b
         }
-        val xs=axis(origin.x,2*half,nx,listOf(0.0 to hole.width))
-        val ys=axis(origin.y,-extent,ny,listOf(hole.length to hole.green.ry*2)+
-            hole.lakes.flatMap { listOf(it.y-it.ry to it.ry,it.y+it.ry to it.ry) })
-        for(y in ys) for(x in xs) {
-            val rim=max((abs(x)-hole.width)/hole.width,
-                (max(-y,y-hole.length)-hole.margin)/hole.margin)
-            val fall=ease(((rim-.02)*2).toFloat())
-            vertex(V(x,y,hole.height(x,y)-fall*min(23.0,hole.width*.15)))
+        val l=vertex(V(-half,-back,floor))
+        val r=vertex(V(half,-back,floor))
+        val u=vertex(V(-half,block.top,floor))
+        val v=vertex(V(half,block.top,floor))
+        faces+=Tri(l,r,u,0xff353741.toInt(),0f)
+        faces+=Tri(r,v,u,0xff353741.toInt(),0f)
+        hole.island?.let(::deck)
+    }
+
+    private fun deck(island:Islet) {
+        val w=island.halfWidth
+        val y=island.landing.y
+        val x0=island.approach.x
+        val dx=(island.landing.x-x0)/26
+        val timber=0xff764529.toInt()
+        val level=hole.waterLevel(hole.lakes.indexOfFirst { it.islet!=null })
+        fun plank(a:Vertex,b:Vertex,c:Vertex,d:Vertex,tone:Int) {
+            faces+=Tri(a,b,c,tone,0f)
+            faces+=Tri(b,d,c,tone,0f)
         }
-        fun at(i:Int,j:Int)=verts[j*(nx+1)+i]
-        for(j in 0..ny) for(i in 0..nx) {
-            val east=at(min(nx,i+1),j).p-at(max(0,i-1),j).p
-            val north=at(i,max(0,j-1)).p-at(i,min(ny,j+1)).p
-            at(i,j).normal=(east cross north).unit()
-        }
-        if(gpu) return
-        for(j in 0 until ny) for(i in 0 until nx) {
-            val a=at(i,j)
-            val b=at(i+1,j)
-            val c=at(i,j+1)
-            val d=at(i+1,j+1)
-            faces+=Tri(a,c,b,0,0f)
-            faces+=Tri(b,c,d,0,0f)
+        for(i in 0 until 26) {
+            val x=x0+dx*i
+            val h=hole.deckHeight(x)+.018
+            val h2=hole.deckHeight(x+dx)+.018
+            val wood=if(i%3==1) 0xffefb769 else 0xffffd58a
+            val a=vertex(V(x,y-w,h))
+            val b=vertex(V(x,y+w,h))
+            val c=vertex(V(x+dx,y-w,h2))
+            val d=vertex(V(x+dx,y+w,h2))
+            plank(a,b,c,d,wood.toInt())
+            for(sign in listOf(-1,1)) {
+                val side=y+sign*w
+                val low=vertex(V(x,side,h-.26))
+                val end=vertex(V(x+dx,side,h2-.26))
+                plank(if(sign<0) a else b,if(sign<0) c else d,low,end,timber)
+                if(i%4==1 && h>level+.3) {
+                    val p=vertex(V(x+.25,side,h-.26))
+                    plank(low,p,vertex(V(x,side,level-.1)),vertex(V(x+.25,side,level-.1)),timber)
+                }
+            }
         }
     }
 
@@ -252,7 +285,7 @@ internal class PerspectiveScene(private val hole:Hole, private val gpu:Boolean=f
 
     private fun sky(c:Canvas,cam:MapCamera,w:Float,h:Float) {
         val horizon=cam.horizon
-        ink.color=0xff129fe3.toInt()
+        ink.color=if(horizon<0) 0xffd9f2f2.toInt() else 0xff129fe3.toInt()
         c.drawRect(0f,max(0f,horizon),w,h,ink)
         if(horizon<0) return
         ink.color=0xff9de6ff.toInt()

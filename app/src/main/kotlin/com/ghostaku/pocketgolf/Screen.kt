@@ -206,11 +206,11 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
 }
 
 @Composable
-private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?,angled:Boolean) {
+private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,forecast: Shot?,angled:Boolean,price:Int) {
     val available=a.wallet.available
     val playing = !walk && a.panel == Panel.MAP
     val number = when {
-        walk -> remember(r) { r.leg().remaining.toString() }
+        walk -> price.toString()
         r.distance()<1 -> fmt("%.0f",r.distance()*100)
         r.shots == 0 || r.distance()>=100 -> r.distance().roundToInt().toString()
         else -> fmt("%.1f", r.distance())
@@ -267,7 +267,6 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             Action(if (a.practice) "结束试挥" else "试挥 · 不计杆",{ a.rehearse(!a.practice) },Accent,14)
         }
     } else if (walk) {
-        val price=remember(r) { r.leg().remaining }
         val enough=price<=available
         val ready=a.health==HealthState.READY
         CenterAt(h*0.348f) {
@@ -430,11 +429,19 @@ fun PocketGolf(a: MainActivity) {
     var finalShot by remember(r.id) { mutableStateOf<Flight?>(null) }
     val walk = current.stage == Stage.WALK
     val done = current.stage == Stage.ARRIVED || current.stage == Stage.WON
-    val forecast = remember(current,a.club,a.aim) {
-        if (current.stage==Stage.PLAY) SimulationCore.shoot(current,
-            SwingResult(true,1.0,a.club.reference),a.aim,true,a.club)
-        else null
+    // A full trajectory can contain several hundred physics steps. Aim
+    // gestures only publish the latest completed preview, never queued work.
+    val club=a.club
+    val aim=a.aim
+    var preview by remember(current,club) { mutableStateOf<Shot?>(null) }
+    LaunchedEffect(current,club,aim) {
+        if(current.stage==Stage.PLAY) {
+            preview=withContext(Dispatchers.Default) {
+                SimulationCore.shoot(current,SwingResult(true,1.0,club.reference),aim,true,club)
+            }
+        }
     }
+    val forecast=preview
     val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
     var angled by remember(current.id,current.shots) { mutableStateOf(false) }
     var camera by remember { mutableStateOf(a.prefs.camera()) }
@@ -539,7 +546,7 @@ fun PocketGolf(a: MainActivity) {
         }
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).then(dragInput)) {
         val h = maxHeight
-        val surface=courseSurface(r.hole(),playfield=true)
+        val surface=if(camera==CameraMode.TOP) null else courseSurface(r.hole(),playfield=true)
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas
@@ -587,7 +594,7 @@ fun PocketGolf(a: MainActivity) {
             motion -> MotionLabels(a,h)
             done -> if (arrival.value > 0.55f) Finish(a,r,h)
             flight != null -> FlightLabels(h,flight,t.asState())
-            else -> PlayLabels(a,current,h,walk,forecast,angled)
+            else -> PlayLabels(a,current,h,walk,forecast,angled,(required-current.credit).coerceAtLeast(0))
         }
         if(mode==Panel.MAP && r.stage==Stage.PLAY) {
             ViewSwitch(angled,Modifier.align(Alignment.CenterEnd).offset(x=(-18).dp,y=h*.184f)) {

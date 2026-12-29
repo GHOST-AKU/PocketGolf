@@ -218,7 +218,30 @@ internal class Elevation(private val hole:Hole) {
     }
     private fun raw(x:Double,y:Double) = land.height(x,y)-hole.downhill.x*x-hole.downhill.y*y
 
-    fun at(x:Double,y:Double):Double {
+    fun level(index:Int) = pools[index]
+    private val depths=DoubleArray(hole.traps.size) {
+        val o=hole.traps[it]
+        (.23+.064*min(o.rx,o.ry)).coerceAtMost(1.16)
+    }
+    // The deck follows its two abutments. Physics samples the walking surface,
+    // the mesh builder can separately sample the water underneath it.
+    private val deck by lazy {
+        val i=requireNotNull(hole.island)
+        val water=pools[hole.lakes.indexOfFirst { it.islet!=null }]
+        val a=dry(i.approach.x,i.approach.y)
+        val b=dry(i.landing.x,i.landing.y)
+        doubleArrayOf(a,b,max(max(a,b),water+.57))
+    }
+    fun deckAt(x:Double):Double {
+        val i=requireNotNull(hole.island)
+        val t=((x-i.approach.x)/(i.landing.x-i.approach.x)).coerceIn(0.0,1.0)
+        val points=deck
+        return points[0]+(points[1]-points[0])*t+4*t*(1-t)*(points[2]-(points[0]+points[1])*.5)
+    }
+
+    fun at(x:Double,y:Double):Double = if(hole.island?.onDeck(x,y)==true) deckAt(x) else dry(x,y)
+
+    fun dry(x:Double,y:Double):Double {
         var ground=raw(x,y)
         val apron=hole.green.bankDistance(x,y)
         if(apron<20) {
@@ -226,32 +249,45 @@ internal class Elevation(private val hole:Hole) {
             val t=smooth(apron/if(hole.site==Site.ISLE) 6.0 else 20.0)
             ground=green+(ground-green)*t
         }
-        for(i in hole.traps.indices) {
-            val sand=hole.traps[i]
-            val rim=sand.bankDistance(x,y)
-            if(rim<0) ground-=min(.82,sand.rx*.08)*smooth(-rim/(min(sand.rx,sand.ry)*.84))
-        }
-        // Lastly level each lake, including water next to a green or bunker.
         for(i in hole.lakes.indices) {
             val lake=hole.lakes[i]
-            val shore=lake.bankDistance(x,y)
-            val width=min(32.0,min(lake.rx,lake.ry)*.85)
-            if(shore>=width) continue
+            val width=min(27.0,min(lake.rx,lake.ry)*.73)
+            if(!lake.near(x,y,width*2)) continue
+            val shore=lake.waterDistance(x,y)
+            if(shore<=0) return pools[i]
+            val inside=lake.islet!=null && lake.bankDistance(x,y)<0
+            val reach=if(inside) 4.0 else width
+            if(shore>=reach) continue
             val level=pools[i]
-            val island=lake.islet
-            if(island!=null && shore<=0) {
-                val bank=island.bank.bankDistance(x,y)
-                if(bank>=0) return level
-                // The island collar rises continuously from the deck to the green.
-                val blend=smooth(-bank/4.0)
-                ground=level+(ground-level)*blend
-            } else {
-                if(shore<=0) return level
-                // Preserve the intended break if the pin is close to a shore.
-                val t=smooth(shore/width)
-                val apronWeight=smooth(apron/min(12.0,shore*1.3))
-                ground=level+(ground-level)*(1-(1-t)*apronWeight)
+            // A small wet margin, a defined lip, then a shoulder that joins the
+            // original slope with zero change of grade at the outer boundary.
+            val masonry=lake.style==Bank.PAN || lake.style==Bank.QUAY
+            val shelf=when {
+                inside -> .54
+                masonry -> .68
+                else -> min(.70,reach*.065)
             }
+            val lip=if(masonry) .88 else min(reach*.4,2.1)
+            val bank=level+shelf*smooth(shore/lip)
+            val blend=smooth(shore/reach)*smooth(shore/reach)
+            val weight=if(apron<=0) 0.0 else smooth(apron/min(10.0,shore*1.35))
+            ground+=(bank-ground)*(1-blend)*weight
+        }
+        for(i in hole.traps.indices) {
+            val sand=hole.traps[i]
+            if(!sand.near(x,y,1.5)) continue
+            val rim=sand.bankDistance(x,y)
+            val span=min(sand.rx,sand.ry)
+            val lip=min(1.05,span*.24)
+            if(rim>lip) continue
+            val depth=depths[i]
+            val face=((y-sand.y)/sand.ry).coerceIn(-1.0,1.0)
+            // Raised sod, a steeper face toward the flag, and a shallow bowl
+            // on the bottom. Retain the local downhill direction on the sand.
+            val crest=depth*.15*(1+.42*face)
+            val cut=smooth(-rim/(span*(.56-.17*face)))
+            val floor=depth*(.86+.14*smooth(-rim/span))
+            ground+=crest*(1-smooth(max(0.0,rim)/lip))*(1-cut)-cut*floor
         }
         return ground
     }
@@ -260,6 +296,9 @@ internal class Elevation(private val hole:Hole) {
 fun Hole.height(x:Double,y:Double)=elevation.at(x,y)
 fun Hole.height(p:V)=height(p.x,p.y)
 fun Hole.world(p:V)=V(p.x,p.y,height(p)+p.z)
+fun Hole.bedHeight(x:Double,y:Double)=elevation.dry(x,y)
+fun Hole.waterLevel(index:Int)=elevation.level(index)
+fun Hole.deckHeight(x:Double)=elevation.deckAt(x)
 fun Hole.slopeAt(p:V):V {
     // Negative gradient at ball scale, in metres per metre.
     val e=.05

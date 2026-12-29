@@ -242,20 +242,13 @@ internal fun Canvas.course(
     if (putt) greenMesh(hole,camera,w,h,pulse)
     restore()
     if (!walk && flight == null && forecast!=null) {
-        val line=Path()
+        val line=terrain.previewLine(forecast,camera)
         val end=forecast.path.last()
         val x=sx(end.x,end.y)
         val y=sy(end.x,end.y)
         val tint = if (forecast.lie.penalty || forecast.impacts.isNotEmpty()) RED else BLUE
         save()
         clipPath(cut)
-        for ((i,p) in forecast.path.withIndex()) {
-            if(i==0) line.moveTo(camera.x(hole.world(origin)),camera.y(hole.world(origin)))
-            else if(i%3==0 || i==forecast.path.lastIndex) {
-                val point=if(slant==0f) p else hole.world(p.copy(z=0.0))
-                line.lineTo(camera.x(point),camera.y(point))
-            }
-        }
         drawPath(line,paint(0x85ffffff,4f))
         drawPath(line,paint(tint,2.5f).apply {
             pathEffect=DashPathEffect(floatArrayOf(4f,7f),-pulse*11)

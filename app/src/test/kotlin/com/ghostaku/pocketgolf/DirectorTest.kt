@@ -75,7 +75,21 @@ class UploadTest:CanvasTest() {
             val ground=d.batches.first()
             val points=ground.points
             val indices=ground.indices!!
-            assertEquals(indices.size,ground.far!!.size*4)
+            // Shoreline and section edges deliberately stay detailed at both LODs.
+            assertTrue(ground.far!!.size in 3 until indices.size)
+            for(level in listOf(indices,requireNotNull(ground.far))) {
+                for(k in level.indices step 3) {
+                    val a=level[k]*11
+                    val b=level[k+1]*11
+                    val c=level[k+2]*11
+                    assertEquals(points[a+6],points[b+6],0f)
+                    assertEquals(points[a+6],points[c+6],0f)
+                    if(points[a+6]>0f) {
+                        assertEquals(points[a+2],points[b+2],0f)
+                        assertEquals(points[a+2],points[c+2],0f)
+                    }
+                }
+            }
             assertTrue(indices.all { it in 0 until points.size/11 })
             assertTrue(requireNotNull(ground.far).all { it in 0 until points.size/11 })
             for(j in points.indices step 11) {
