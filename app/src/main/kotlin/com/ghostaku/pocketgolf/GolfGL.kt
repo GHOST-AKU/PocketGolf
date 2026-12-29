@@ -6,11 +6,37 @@ import android.opengl.GLUtils
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
 internal data class GolfBatch(val points:FloatArray,val indices:IntArray?=null,
-    val far:IntArray?=null,val instances:FloatArray?=null)
+    val far:IntArray?=null,val instances:FloatArray?=null,
+    val tiles:Array<MeshPart>?=null,val spacing:Double=0.0)
 internal data class GolfData(val atlas:Bitmap,val batches:List<GolfBatch>)
 internal data class ViewFrame(val cam:MapCamera,val width:Float,val height:Float)
+
+/** Conservative box projection in homogeneous coordinates. No divide at the
+ * near plane, and no false rejection of a tile that spans the camera. */
+internal class MeshPart(
+    private val x:Double,private val y:Double,private val z:Double,
+    private val dx:Double,private val dy:Double,private val dz:Double,
+    val first:Int,val end:Int,val coarse:Int,val coarseEnd:Int
+) {
+    fun visible(c:MapCamera,ax:Float,ay:Float,sx:Float,sy:Float):Boolean {
+        val px=x-c.eye.x
+        val py=y-c.eye.y
+        val pz=(z-c.eye.z)*c.relief
+        val f=px*c.sa+py*c.ca
+        val rf=abs(c.sa)*dx+abs(c.ca)*dy
+        val rz=dz*c.relief
+        val w=1.0+c.convergence*(f*c.sinPitch-pz*c.cosPitch)
+        val rw=abs(c.convergence)*(rf*abs(c.sinPitch)+rz*abs(c.cosPitch))+.0001
+        if(w+rw<=0) return false
+        val ex=sx*(abs(c.ca)*dx+abs(c.sa)*dy)
+        if(abs(ax*w+sx*(px*c.ca-py*c.sa))>w+ex+(1+abs(ax))*rw) return false
+        val ey=sy*(rf*abs(c.cosPitch)+rz*abs(c.sinPitch))
+        return abs(ay*w+sy*(f*c.cosPitch+pz*c.sinPitch))<=w+ey+(1+abs(ay))*rw
+    }
+}
 
 // Clip coordinates are the homogeneous form of MapCamera. The same divide
 // locates screen annotations, so perspective never changes shot coordinates.
@@ -181,6 +207,9 @@ internal class GolfGL(data:GolfData) {
         private val indexType=if(narrow) GL_UNSIGNED_SHORT else GL_UNSIGNED_INT
         private val elementBytes=if(narrow) 2 else 4
         private val copies=(batch.instances?.size ?: 0)/5
+        private val tiles=batch.tiles
+        private val spacing=batch.spacing
+        private var wide=false
 
         private fun buffer(target:Int,count:Int)=ByteBuffer.allocateDirect(4*count)
             .order(ByteOrder.nativeOrder()).also {
@@ -238,12 +267,41 @@ internal class GolfGL(data:GolfData) {
             batch.instances?.let { attributes(it,4,5,3,2) }
             glBindVertexArray(0)
         }
-        fun draw(mode:Int,wide:Boolean) {
+        private fun range(first:Int,end:Int) {
+            glDrawElements(GL_TRIANGLES,end-first,indexType,first*elementBytes)
+        }
+        private fun ground(frame:ViewFrame,pixelWidth:Int) {
+            val (c,w,h)=frame
+            // LOD is relative to physical texels in the GL buffer, regardless
+            // of the phone's UI density. Hysteresis avoids oscillation on zoom.
+            val span=spacing*c.scale*pixelWidth/w
+            wide=span<(if(wide) 7.5 else 6.0)
+            val parts=tiles ?: return range(if(wide) near else 0,if(wide) near+far else near)
+            val ax=2*c.anchorX/w-1
+            val ay=1-2*c.anchorY/h
+            val sx=2*c.scale/w
+            val sy=2*c.scale/h
+            var first=-1
+            var end=0
+            for(tile in parts) {
+                if(tile.visible(c,ax,ay,sx,sy)) {
+                    if(first<0) first=if(wide) near+tile.coarse else tile.first
+                    end=if(wide) near+tile.coarseEnd else tile.end
+                } else if(first>=0) {
+                    range(first,end)
+                    first=-1
+                }
+            }
+            if(first>=0) range(first,end)
+        }
+        fun draw(mode:Int,frame:ViewFrame,pixelWidth:Int) {
             glBindVertexArray(vao[0])
             when {
                 far>0 -> {
                     glUniform1i(mode,1)
-                    glDrawElements(GL_TRIANGLES,if(wide) far else near,indexType,if(wide) near*elementBytes else 0)
+                    glEnable(GL_CULL_FACE)
+                    ground(frame,pixelWidth)
+                    glDisable(GL_CULL_FACE)
                 }
                 copies>0 -> {
                     glUniform1i(mode,3)
@@ -272,7 +330,7 @@ internal class GolfGL(data:GolfData) {
         glUniform2f(anchor,2*cam.anchorX/w-1,1-2*cam.anchorY/h)
         glUniform4f(lens,2*cam.scale/w,2*cam.scale/h,cam.convergence.toFloat(),1/1800f)
         glUniform4f(sky,1-cam.horizon/h,cam.heading.toFloat(),cam.sinPitch.toFloat(),0f)
-        for(batch in batches) batch.draw(mode,cam.scale<1.12f)
+        for(batch in batches) batch.draw(mode,frame,width)
         // Draw the procedural sea and sky last so depth rejects covered fragments.
         glBindVertexArray(0)
         glUniform1i(mode,0)

@@ -106,7 +106,37 @@ internal class SurfaceMesh(private val hole:Hole,private val block:CourseBlock,d
                 if(wet[p]!=wet[k] || buf[p*11+8]>0f) fine[b]=true
             }
         }
-        for(j in 0 until ny step 2) for(i in 0 until nx step 2) {
+        // Keep adjacent tiles contiguous in both index streams. A telephoto
+        // camera can submit a few visible runs without rebuilding the mesh.
+        val parts=ArrayList<MeshPart>()
+        val side=24
+        for(j0 in 0 until ny step side) for(i0 in 0 until nx step side) {
+            val j1=min(j0+side,ny)
+            val i1=min(i0+side,nx)
+            val first=near.count
+            val coarse=far.count
+            var low=Double.POSITIVE_INFINITY
+            var high=Double.NEGATIVE_INFINITY
+            for(j in j0..j1) for(i in i0..i1) {
+                val h=z(j*stride+i)
+                low=min(low,h)
+                high=max(high,h)
+            }
+            triangulate(i0,j0,i1,j1)
+            parts+=MeshPart((xs[i0]+xs[i1])*.5,(ys[j0]+ys[j1])*.5,(low+high)*.5,
+                (xs[i1]-xs[i0])*.5,(ys[j0]-ys[j1])*.5,(high-low)*.5,
+                first,near.count,coarse,far.count)
+        }
+        for(i in 0 until nx) rim(i,i+1)
+        for(j in 0 until ny) rim(j*stride+nx,(j+1)*stride+nx)
+        for(i in nx downTo 1) rim(ny*stride+i,ny*stride+i-1)
+        for(j in ny downTo 1) rim(j*stride,(j-1)*stride)
+        batch=GolfBatch(if(used*11==buf.size) buf else buf.copyOf(used*11),near.finish(),far.finish(),
+            tiles=parts.toTypedArray(),spacing=2*block.half/nx)
+    }
+
+    private fun triangulate(i0:Int,j0:Int,i1:Int,j1:Int) {
+        for(j in j0 until j1 step 2) for(i in i0 until i1 step 2) {
             val k=j*stride+i
             val b=j/2*blocks+i/2
             val start=near.count
@@ -137,11 +167,6 @@ internal class SurfaceMesh(private val hole:Hole,private val block:CourseBlock,d
                 }
             }
         }
-        for(i in 0 until nx) rim(i,i+1)
-        for(j in 0 until ny) rim(j*stride+nx,(j+1)*stride+nx)
-        for(i in nx downTo 1) rim(ny*stride+i,ny*stride+i-1)
-        for(j in ny downTo 1) rim(j*stride,(j-1)*stride)
-        batch=GolfBatch(if(used*11==buf.size) buf else buf.copyOf(used*11),near.finish(),far.finish())
     }
 
     private fun axis(start:Double,range:Double,count:Int,horizontal:Boolean):DoubleArray {
