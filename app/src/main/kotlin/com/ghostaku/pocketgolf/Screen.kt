@@ -116,6 +116,7 @@ private fun BoxScope.CenterAt(y: Dp, content: @Composable ColumnScope.() -> Unit
 @Composable
 private fun Settings(a: MainActivity) {
     var revision by remember { mutableIntStateOf(0) }
+    var confirmRestart by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(Paper.copy(alpha=.97f)).systemBarsPadding()
         .verticalScroll(rememberScrollState()).padding(vertical=36.dp,horizontal=24.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
@@ -146,7 +147,16 @@ private fun Settings(a: MainActivity) {
         if(a.single) {
             Action("重打本洞",{a.startSingle(a.round!!.holeIndex)})
             Action("回正式局",a::resumeOfficial,Primary)
-        } else Action("保存并退出",{ a.finish() },Primary)
+        } else {
+            Action("保存并退出",{ a.finish() },Primary)
+            if(confirmRestart) {
+                Label("结束当前正式局，从第 1 洞重开。步数余额保留。",14,Muted)
+                Row {
+                    Action("取消",{ confirmRestart=false },Primary)
+                    Action("确认重开",a::restartRound,Accent)
+                }
+            } else Action("重新开局",{ confirmRestart=true },Muted,14)
+        }
     }
 }
 
@@ -268,7 +278,7 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
         }
     } else if (walk) {
         val enough=price<=available
-        val ready=a.health==HealthState.READY
+        val ready=a.health==HealthState.READY || a.health==HealthState.ZERO || a.health==HealthState.BASELINE
         CenterAt(h*0.348f) {
             Label(when {
                 enough -> fmt("可用 %,d 步    /    抵达后剩 %,d 步",available,available-price)

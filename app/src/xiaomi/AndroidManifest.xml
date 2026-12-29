@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.xiaomi.healthkit" /></queries>
+    <application>
+        <meta-data android:name="com.xiaomi.xms.APP_ID" android:value="${stepPartnerAppId}" />
+        <meta-data android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG" android:value="false" />
+    </application>
+</manifest>

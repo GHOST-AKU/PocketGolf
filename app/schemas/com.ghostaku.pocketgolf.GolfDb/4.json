@@ -1,0 +1,703 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "65a00e510ea8c61e4610758ea7e03906",
+    "entities": [
+      {
+        "tableName": "Save",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slot` INTEGER NOT NULL, `roundId` TEXT NOT NULL DEFAULT '', `id` INTEGER NOT NULL, `stage` TEXT NOT NULL, `shots` INTEGER NOT NULL, `x` REAL NOT NULL, `y` REAL NOT NULL, `fromX` REAL NOT NULL, `fromY` REAL NOT NULL, `steps` INTEGER NOT NULL, `credit` INTEGER NOT NULL, `assisted` INTEGER NOT NULL, `source` TEXT NOT NULL, `boot` INTEGER NOT NULL, `ns` INTEGER NOT NULL, `total` INTEGER NOT NULL, `since` INTEGER NOT NULL, `finish` INTEGER NOT NULL, `touched` INTEGER NOT NULL, `version` INTEGER NOT NULL, `holeIndex` INTEGER NOT NULL, `previousScores` TEXT NOT NULL, `previousSteps` INTEGER NOT NULL, `penalty` TEXT NOT NULL, `penalties` INTEGER NOT NULL, `previousAid` INTEGER NOT NULL, PRIMARY KEY(`slot`))",
+        "fields": [
+          {
+            "fieldPath": "slot",
+            "columnName": "slot",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roundId",
+            "columnName": "roundId",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "''"
+          },
+          {
+            "fieldPath": "round.id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.stage",
+            "columnName": "stage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.shots",
+            "columnName": "shots",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.x",
+            "columnName": "x",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.y",
+            "columnName": "y",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.fromX",
+            "columnName": "fromX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.fromY",
+            "columnName": "fromY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.steps",
+            "columnName": "steps",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.credit",
+            "columnName": "credit",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.assisted",
+            "columnName": "assisted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.ns",
+            "columnName": "ns",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.total",
+            "columnName": "total",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.since",
+            "columnName": "since",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.finish",
+            "columnName": "finish",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.touched",
+            "columnName": "touched",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.holeIndex",
+            "columnName": "holeIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.previousScores",
+            "columnName": "previousScores",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.previousSteps",
+            "columnName": "previousSteps",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.penalty",
+            "columnName": "penalty",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.penalties",
+            "columnName": "penalties",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "round.previousAid",
+            "columnName": "previousAid",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slot"
+          ]
+        }
+      },
+      {
+        "tableName": "StepWallet",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`slot` INTEGER NOT NULL, `day` INTEGER NOT NULL, `startMs` INTEGER NOT NULL, `syncedMs` INTEGER NOT NULL, `today` INTEGER NOT NULL, `carried` INTEGER NOT NULL, `used` INTEGER NOT NULL, `high` INTEGER NOT NULL, `lastSource` TEXT NOT NULL, `counter` INTEGER NOT NULL, `boot` INTEGER NOT NULL, `period` INTEGER NOT NULL, `selected` TEXT NOT NULL, `revision` INTEGER NOT NULL, PRIMARY KEY(`slot`))",
+        "fields": [
+          {
+            "fieldPath": "slot",
+            "columnName": "slot",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "day",
+            "columnName": "day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startMs",
+            "columnName": "startMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncedMs",
+            "columnName": "syncedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "today",
+            "columnName": "today",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carried",
+            "columnName": "carried",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "used",
+            "columnName": "used",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "high",
+            "columnName": "high",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSource",
+            "columnName": "lastSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "counter",
+            "columnName": "counter",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "boot",
+            "columnName": "boot",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "period",
+            "columnName": "period",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "selected",
+            "columnName": "selected",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "slot"
+          ]
+        }
+      },
+      {
+        "tableName": "RoundLog",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`roundId` TEXT NOT NULL, `courseId` TEXT NOT NULL, `courseVersion` INTEGER NOT NULL, `startedMs` INTEGER, `endedMs` INTEGER, `status` TEXT NOT NULL, `lastSequence` INTEGER NOT NULL, `strokes` INTEGER NOT NULL, `imported` INTEGER NOT NULL, PRIMARY KEY(`roundId`))",
+        "fields": [
+          {
+            "fieldPath": "roundId",
+            "columnName": "roundId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "courseId",
+            "columnName": "courseId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "courseVersion",
+            "columnName": "courseVersion",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedMs",
+            "columnName": "startedMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endedMs",
+            "columnName": "endedMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSequence",
+            "columnName": "lastSequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "strokes",
+            "columnName": "strokes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imported",
+            "columnName": "imported",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "roundId"
+          ]
+        }
+      },
+      {
+        "tableName": "ShotLog",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`shotId` TEXT NOT NULL, `roundId` TEXT NOT NULL, `sequence` INTEGER NOT NULL, `holeIndex` INTEGER NOT NULL, `shotIndex` INTEGER NOT NULL, `holeToken` INTEGER NOT NULL, `stroke` INTEGER NOT NULL, `atMs` INTEGER NOT NULL, `elapsedNs` INTEGER NOT NULL, `algorithm` INTEGER NOT NULL, `club` TEXT NOT NULL, `touch` INTEGER NOT NULL, `startX` REAL NOT NULL, `startY` REAL NOT NULL, `endX` REAL NOT NULL, `endY` REAL NOT NULL, `aim` REAL NOT NULL, `speed` REAL NOT NULL, `elevation` REAL NOT NULL, `offset` REAL NOT NULL, `backspin` REAL NOT NULL, `sidespin` REAL NOT NULL, `carry` REAL NOT NULL, `roll` REAL NOT NULL, `lie` TEXT NOT NULL, `cup` TEXT NOT NULL, `inCup` INTEGER NOT NULL, `penalty` INTEGER NOT NULL, PRIMARY KEY(`shotId`), FOREIGN KEY(`roundId`) REFERENCES `RoundLog`(`roundId`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "shotId",
+            "columnName": "shotId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roundId",
+            "columnName": "roundId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequence",
+            "columnName": "sequence",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "holeIndex",
+            "columnName": "holeIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotIndex",
+            "columnName": "shotIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "holeToken",
+            "columnName": "holeToken",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stroke",
+            "columnName": "stroke",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atMs",
+            "columnName": "atMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elapsedNs",
+            "columnName": "elapsedNs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "algorithm",
+            "columnName": "algorithm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "club",
+            "columnName": "club",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "touch",
+            "columnName": "touch",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startX",
+            "columnName": "startX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startY",
+            "columnName": "startY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endX",
+            "columnName": "endX",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endY",
+            "columnName": "endY",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aim",
+            "columnName": "aim",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "speed",
+            "columnName": "speed",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elevation",
+            "columnName": "elevation",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offset",
+            "columnName": "offset",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "backspin",
+            "columnName": "backspin",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sidespin",
+            "columnName": "sidespin",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carry",
+            "columnName": "carry",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roll",
+            "columnName": "roll",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lie",
+            "columnName": "lie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cup",
+            "columnName": "cup",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "inCup",
+            "columnName": "inCup",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "penalty",
+            "columnName": "penalty",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "shotId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ShotLog_roundId_sequence",
+            "unique": true,
+            "columnNames": [
+              "roundId",
+              "sequence"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_ShotLog_roundId_sequence` ON `${TABLE_NAME}` (`roundId`, `sequence`)"
+          },
+          {
+            "name": "index_ShotLog_roundId_holeIndex_shotIndex",
+            "unique": true,
+            "columnNames": [
+              "roundId",
+              "holeIndex",
+              "shotIndex"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_ShotLog_roundId_holeIndex_shotIndex` ON `${TABLE_NAME}` (`roundId`, `holeIndex`, `shotIndex`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "RoundLog",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "roundId"
+            ],
+            "referencedColumns": [
+              "roundId"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "WalkLog",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`walkSessionId` TEXT NOT NULL, `roundId` TEXT NOT NULL, `shotId` TEXT, `holeIndex` INTEGER NOT NULL, `holeToken` INTEGER NOT NULL, `stroke` INTEGER NOT NULL, `startedMs` INTEGER NOT NULL, `startBalance` INTEGER NOT NULL, `startSource` TEXT NOT NULL, `price` INTEGER NOT NULL, `endedMs` INTEGER, `endBalance` INTEGER, `debit` INTEGER NOT NULL, `source` TEXT NOT NULL, `method` TEXT NOT NULL, PRIMARY KEY(`walkSessionId`), FOREIGN KEY(`roundId`) REFERENCES `RoundLog`(`roundId`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`shotId`) REFERENCES `ShotLog`(`shotId`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "walkSessionId",
+            "columnName": "walkSessionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "roundId",
+            "columnName": "roundId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shotId",
+            "columnName": "shotId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "holeIndex",
+            "columnName": "holeIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "holeToken",
+            "columnName": "holeToken",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stroke",
+            "columnName": "stroke",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedMs",
+            "columnName": "startedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startBalance",
+            "columnName": "startBalance",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startSource",
+            "columnName": "startSource",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "price",
+            "columnName": "price",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedMs",
+            "columnName": "endedMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endBalance",
+            "columnName": "endBalance",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "debit",
+            "columnName": "debit",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "method",
+            "columnName": "method",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "walkSessionId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_WalkLog_roundId_holeToken_stroke",
+            "unique": true,
+            "columnNames": [
+              "roundId",
+              "holeToken",
+              "stroke"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_WalkLog_roundId_holeToken_stroke` ON `${TABLE_NAME}` (`roundId`, `holeToken`, `stroke`)"
+          },
+          {
+            "name": "index_WalkLog_shotId",
+            "unique": true,
+            "columnNames": [
+              "shotId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_WalkLog_shotId` ON `${TABLE_NAME}` (`shotId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "RoundLog",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "roundId"
+            ],
+            "referencedColumns": [
+              "roundId"
+            ]
+          },
+          {
+            "table": "ShotLog",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "shotId"
+            ],
+            "referencedColumns": [
+              "shotId"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '65a00e510ea8c61e4610758ea7e03906')"
+    ]
+  }
+}

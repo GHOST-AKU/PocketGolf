@@ -77,6 +77,8 @@ data class Hole(
 }
 
 object Bay {
+    const val CONTENT_ID="tide-bay"
+    const val VERSION=103
     val holes = listOf(
         Hole(Site.TIDE,3,30.0,24.0,V(),V(y=.045/9.81),Oval(0.0,30.0,10.0,10.0,.09),
             listOf(Cut(-4.0,0.0,11.0),Cut(7.0,0.0,8.0),Cut(17.0,-2.0,8.0),Cut(28.0,0.0,11.0)),

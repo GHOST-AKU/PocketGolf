@@ -40,7 +40,7 @@ data class Round(
     }
 
     fun settle(shot: Shot, now: Long): Round {
-        if (stage != Stage.PLAY || shot.roundId != id || shot.number != shots + 1) return this
+        if (stage != Stage.PLAY || shot.holeToken != id || shot.number != shots + 1) return this
         val foul = shot.lie.penalty
         // Stroke and distance: replay from the last safe position. No invented walk.
         val p = if (foul) pos() else shot.path.last()
@@ -53,8 +53,35 @@ data class Round(
     }
 }
 
+/** Old maps may have grass where a new shoreline now lies. Only the
+ * migration uses this search. A new water shot still incurs stroke and distance. */
+fun Round.restoreShore():Round {
+    if(stage==Stage.WON) return this
+    val h=hole()
+    fun dry(p:V):V {
+        if(!h.lie(p).penalty) return p
+        var radius=.25
+        val limit=h.length+2*h.width
+        while(radius<=limit) {
+            for(i in 0 until 48) {
+                val angle=i*PI/24
+                val q=V(p.x+radius*cos(angle),p.y+radius*sin(angle))
+                if(!h.lie(q).penalty && h.lakes.all { it.waterDistance(q.x,q.y)>.18 } &&
+                    h.scenery.walkable(q,q)) return q
+            }
+            radius+=.25
+        }
+        return V()
+    }
+    val end=dry(pos())
+    val start=if(stage==Stage.WALK) dry(V(fromX,fromY)) else V(fromX,fromY)
+    val moved=copy(x=end.x,y=end.y,fromX=start.x,fromY=start.y)
+    return if(stage==Stage.WALK && moved!=this && moved.leg().remaining==0)
+        moved.copy(stage=Stage.ARRIVED) else moved
+}
+
 data class Launch(val speed: Double, val elevation: Double, val offset: Double, val backspin: Double, val sidespin: Double, val limited: Boolean)
-data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup: Boolean,
+data class Shot(val holeToken: Long, val number: Int, val path: List<V>, val inCup: Boolean,
                 val touch: Boolean, val launch: Launch, val club: Club, val lie: Lie,
                 val carry: Double, val roll: Double, val swing: SwingResult,
                 val cupResult:CupResult=CupResult.NONE,val cupIndex:Int=-1,
@@ -64,6 +91,7 @@ data class Shot(val roundId: Long, val number: Int, val path: List<V>, val inCup
 }
 
 object SimulationCore {
+    const val ALGORITHM=103
     private const val DT = 1.0/120
     private const val G = 9.81
 

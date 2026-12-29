@@ -1,6 +1,5 @@
 package com.ghostaku.pocketgolf
 
-import android.net.Uri
 import android.content.Intent
 import android.media.ToneGenerator
 import android.os.*
@@ -8,8 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.PermissionController
 import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import golf.*
@@ -40,12 +37,10 @@ class MainActivity : ComponentActivity() {
     private val input by lazy { SensorAdapter(this) }
     var wallet by mutableStateOf(StepWallet())
         private set
-    internal var health by mutableStateOf(HealthState.CONNECT)
-        private set
+    internal val steps=StepSync(this) { store }
+    internal val health get()=steps.state
     var spending by mutableStateOf(false)
         private set
-    private var syncJob:Job?=null
-    private var denied=false
     fun showWallet() { panel=Panel.WALLET; syncHealth() }
     val prefs by lazy { Options(this) }
     var round by mutableStateOf<Round?>(null)
@@ -66,7 +61,8 @@ class MainActivity : ComponentActivity() {
     fun bag() { if (round?.stage==Stage.PLAY) panel = Panel.BAG }
     fun guide() { panel = Panel.GUIDE }
     // A single hole is a separate, transient round. Only positive ids belong to Room.
-    private var official:Round?=null
+    private var official:Save?=null
+    private var gate:StrokeGate?=null
     private var singleId=-1L
     val single get()=(round?.id ?: 0L)<0L
     private fun loadRound(value:Round) {
@@ -84,7 +80,16 @@ class MainActivity : ComponentActivity() {
         if(index !in Bay.holes.indices || panel==Panel.FLIGHT) return
         loadRound(Round(--singleId,holeIndex=index))
     }
-    fun resumeOfficial() { official?.let { loadRound(it) } }
+    fun resumeOfficial() { official?.let { loadRound(it.round) } }
+    fun restartRound() {
+        val expected=official ?: return
+        if(single || panel!=Panel.PAUSE || spending) return
+        lifecycleScope.launch {
+            val save=store.restart(expected) ?: return@launch
+            official=save
+            loadRound(save.round)
+        }
+    }
 
     fun choose(value:Club) {
         val holeId=round?.id ?: return
@@ -120,11 +125,6 @@ class MainActivity : ComponentActivity() {
     private var timer: Job? = null
     private var active = false
     private var committed = false
-    private val request = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { allowed ->
-        denied=stepRead !in allowed
-        if(denied) health=HealthState.DENIED else syncHealth()
-    }
-
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         cupAudio=CupAudio(this)
@@ -137,10 +137,10 @@ class MainActivity : ComponentActivity() {
             store.walletFlow().collect { wallet=it ?: StepWallet() }
         }
         lifecycleScope.launch {
-            store.change(-1,-1) { it }
+            store.openRound()
             store.watch().collect { saved ->
                 val next = saved?.round ?: return@collect
-                official=next
+                official=saved
                 if(single) return@collect
                 if (round?.id!=next.id) {
                     club=prefs.selected(next.id) ?: next.defaultClub()
@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         active = true
-        syncHealth()
+        steps.resume()
     }
 
     override fun onDestroy() {
@@ -165,75 +165,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         active = false
-        syncJob?.cancel()
+        steps.pause()
         if (panel == Panel.SENSOR || panel == Panel.TOUCH) cancel()
         super.onPause()
     }
 
-    fun syncHealth() {
-        if (!active || syncJob?.isActive==true) return
-        syncJob=lifecycleScope.launch {
-            health=HealthState.LOADING
-            health=try {
-                withContext(Dispatchers.IO) {
-                    when(HealthConnectClient.getSdkStatus(this@MainActivity)) {
-                        HealthConnectClient.SDK_AVAILABLE -> readToday(HealthConnectClient.getOrCreate(this@MainActivity),store)
-                        HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthState.INSTALL
-                        else -> HealthState.UNAVAILABLE
-                    }
-                }.let { if (it==HealthState.CONNECT && denied) HealthState.DENIED else it }
-            } catch(e:CancellationException) { throw e }
-              catch(_:SecurityException) { HealthState.DENIED }
-              catch(_:Exception) { HealthState.ERROR }
-        }
-    }
-
-    fun healthSettings() {
-        try { startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
-        catch(_:RuntimeException) { health=HealthState.ERROR }
-    }
-
-    fun connect() {
-        when(health) {
-            HealthState.CONNECT -> try {
-                request.launch(setOf(stepRead))
-            } catch(_:RuntimeException) { health=HealthState.DENIED }
-            HealthState.INSTALL -> {
-                val pkg="com.google.android.apps.healthdata"
-                try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id=$pkg"))) }
-                catch(_:RuntimeException) {
-                    try { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))) }
-                    catch(_:RuntimeException) { health=HealthState.ERROR }
-                }
-            }
-            HealthState.DENIED -> healthSettings()
-            HealthState.UNAVAILABLE,HealthState.LOADING -> Unit
-            else -> syncHealth()
-        }
-    }
+    fun syncHealth()=steps.refresh()
 
     fun privacy() = startActivity(Intent(this,HealthPrivacyActivity::class.java))
 
-    fun travel() {
+    fun travel()=arrive(false)
+    fun assist()=arrive(true)
+    private fun arrive(assisted:Boolean) {
         val r=round ?: return
         if (spending || r.stage!=Stage.WALK || panel!=Panel.MAP) return
         spending=true
         lifecycleScope.launch {
             try {
-                val paid=store.spend(r.id,r.shots)
+                val paid=store.spend(r.id,r.shots,assisted)
                 if (paid && active) Feedback.arrive(this@MainActivity)
             } finally { spending=false }
-        }
-    }
-
-    fun assist() {
-        val r = round ?: return
-        if (spending || r.stage != Stage.WALK) return
-        lifecycleScope.launch {
-            store.change(r.id,r.shots) {
-                if (it.stage == Stage.WALK) it.copy(stage = Stage.ARRIVED, assisted = true) else it
-            }
-            Feedback.arrive(this@MainActivity)
         }
     }
 
@@ -262,13 +213,7 @@ class MainActivity : ComponentActivity() {
                     if(r.stage==Stage.WON) startSingle(r.holeIndex)
                     else round=r.copy(stage=Stage.PLAY)
                 } else lifecycleScope.launch {
-                    store.change(r.id,r.shots) {
-                        when (it.stage) {
-                            Stage.ARRIVED -> it.copy(stage = Stage.PLAY)
-                            Stage.WON -> it.next(maxOf(System.currentTimeMillis(),it.id+1))
-                            else -> it
-                        }
-                    }
+                    store.advance(r.id,r.shots)
                     aim = 0.0
                     hint = ""
                 }
@@ -278,6 +223,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun cancel() {
+        gate?.cancel()
+        gate=null
         timer?.cancel()
         input.stop()
         power = 0.0
@@ -312,6 +259,9 @@ class MainActivity : ComponentActivity() {
     private fun begin() {
         val r = round ?: return
         if (r.stage != Stage.PLAY) return
+        gate?.cancel()
+        gate=if(single || practice) null else official?.takeIf { it.round==r }?.let { StrokeGate(it) }
+        if(gate==null && !single && !practice) return
         hint = ""
         power = 0.0
         trace = emptyList()
@@ -395,9 +345,10 @@ class MainActivity : ComponentActivity() {
 
     private fun score(swing: SwingResult) {
         val r = round ?: return
-        if (panel != Panel.TOUCH && panel != Panel.SENSOR) return
+        if (!swing.valid || r.stage!=Stage.PLAY || (panel != Panel.TOUCH && panel != Panel.SENSOR)) return
         timer?.cancel()
         val shot = SimulationCore.shoot(r,swing,aim,touch,club)
+        val event=if(practice || single) null else (gate?.confirm(shot,aim) ?: return)
         Feedback.play(this, 42, ToneGenerator.TONE_PROP_BEEP2)
         flight = Flight(r,shot)
         panel = Panel.FLIGHT
@@ -413,8 +364,14 @@ class MainActivity : ComponentActivity() {
         }
         committed = false
         lifecycleScope.launch {
-            round = store.change(r.id,r.shots) { it.settle(shot,System.currentTimeMillis()) }
-            committed = true
+            try {
+                val save=store.record(requireNotNull(event))
+                official=save
+                round=save.round
+            } catch(e:CancellationException) { throw e }
+              catch(_:ShotConflict) { hint="击球记录有冲突，已保留原成绩" }
+              catch(_:Exception) { hint="本杆保存失败，请从原球位重试" }
+            finally { committed=true }
         }
     }
 

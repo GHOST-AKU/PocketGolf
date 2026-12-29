@@ -1,16 +1,22 @@
 # Pocket Golf
 
-Pocket Golf 0.10.2 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
+Pocket Golf 0.10.3 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
 
 3D 视图使用 OpenGL ES 3.0，按当前球洞生成地形、建筑、树林与地表纹理。APK 无需携带 Godot 引擎和整套预生成场景。俯视图、文字和球仍以屏幕原始分辨率绘制。
 
-Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。使用同一签名安装会更新 0.8 或 0.10.1。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。同包名、同签名的 0.8、0.10.1 和 0.10.2 可直接覆盖升级。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+
+## 地图剖面和水岸
+
+切到「箱庭」后横拖环视。球场四边直接露出草根、表土、沉积层和基岩，剖底保持水平。水面单独按每座湖的水位切出，岛岸与外岸各有自己的浅水带。木桥架在水面上方。沙坑的草唇、较陡的迎旗坡与较浅的坑底都参与高程计算。相同的湖岸和沙坑轮廓也用于俯视图、判定球位和计算路线。
+
+第 6 洞「鹭岛」适合看环岛水面和有桥墩的栈桥，第 1 洞可近看小沙坑。第 17 洞「海崖」从侧面能看到地面高程和各层剖面。新版只在升级时把因岸线改变而失效的旧球位移至附近干地，保留杆数和余额。
 
 ## 选择机位
 
 点球场右上角的「电影」可直接选镜头。球后从击球处看向旗位，追球沿球路向前跟进，箱庭保留整个球道的斜向视野，侧看便于比较弹道高度，俯视锁定垂直视图，电影会根据越水、碰撞和落点运镜。飞行中也能切换。选择会保存在本机，回到下一杆时先展开俯视瞄准图。
 
-移动端 3D 缓冲区宽度最高 900 像素。主球场裁掉界面遮住的上下区域，先画地形，再利用深度测试跳过被遮住的海天像素。帧率和功耗取决于设备，需要在手机上测量。旧版 [Godot 实验分支](https://github.com/GHOST-AKU/PocketGolf/tree/feature/0.10.1-godot) 保留了原有实现。
+移动端 3D 缓冲区宽度最高 900 像素。GPU 按镜头裁掉不可见地块，依实际渲染像素选近远网格，岸边和沙坑沿保持细节。主球场裁掉界面遮住的上下区域，先画地形，再利用深度测试跳过被遮住的海天像素。帧率和功耗取决于设备，需要在手机上测量。旧版 [Godot 实验分支](https://github.com/GHOST-AKU/PocketGolf/tree/feature/0.10.1-godot) 保留了原有实现。
 
 ## 看球场
 
@@ -88,7 +94,8 @@ ffmpeg -framerate 25 -i "$GOLF_CUP_FRAMES/%04d.jpg" -c:v libx264 -pix_fmt yuv420
 
 ## 进度、步数与限制
 
-- Room 保存正式局的杆数、步数和球位。完成第 18 洞后再点白球进入新一轮。单洞练习仅保留在内存中。
-- 选择连接 Health Connect 后，只在前台汇总读取今日步数，点击前往球位才扣步数。已同步的余额可跨天、跨局使用。设备不支持或不授权时仍可打单洞，或用正式局的「辅助移动」。应用不在后台计步，不记录原始动作。
+- 正式局跨 18 洞共用一个球局编号，计分、步行和扣步在本机事务中关联。暂停和保存退出可恢复。完成第 18 洞后再点白球进入新一轮。暂停页二次确认「重新开局」才会放弃本轮，余额仍保留。单洞练习和原地试挥不记入正式成绩。
+- 升级旧存档时保留原比分，历史杆数没有逐杆明细的部分不补造。详见[存档与击球记录](docs/ROUND-JOURNAL.zh-CN.md)。
+- 点右上角步数。Health Connect 可汇总今日步数。没有 GMS 可选「手机计步器」，从首次读数后按差额记账，不能补领此前步数。只在前台读取，余额跨天、跨局保留。没有授权时也可选「辅助移动」。查看[来源与权限说明](docs/STEP-SOURCES.zh-CN.md)了解厂商渠道与 Swift 接入状态。
 - 风为每洞固定值。地形、碰撞与物理系数是游戏模型。慢推保留轻微方向修正，球心进入杯口才会落杯。合成测试无法验证具体手机的运动传感器、实际帧率和健康步数服务。
 - 真机测试可参考 [地图检查](docs/MAPS-0.9.zh-CN.md) 和 [挥杆测试手册](docs/DEVICE_TEST.zh-CN.md)。调试版长按左上角标志可查看采样信息。

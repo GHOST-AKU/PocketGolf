@@ -12,40 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.StepsRecord
-import androidx.health.connect.client.request.AggregateRequest
-import androidx.health.connect.client.time.TimeRangeFilter
-import java.time.Instant
-import java.time.ZoneId
 
-internal enum class HealthState(val title:String) {
-    CONNECT("连接健康步数"), LOADING("同步中…"), READY("刷新步数"), INSTALL("安装或更新 Health Connect"),
-    UNAVAILABLE("设备不支持 Health Connect"), DENIED("管理步数权限"), ERROR("重新同步")
-}
-
-internal val stepRead = HealthPermission.getReadPermission(StepsRecord::class)
-
-internal suspend fun readToday(client:HealthConnectClient, store:RoundDao):HealthState {
-    if (stepRead !in client.permissionController.getGrantedPermissions()) return HealthState.CONNECT
-    val now=Instant.now()
-    val zone=ZoneId.systemDefault()
-    val date=now.atZone(zone).toLocalDate()
-    val day=date.toEpochDay()
-    val old=store.wallet() ?: StepWallet()
-    // Retain the first boundary across zone changes and exclude previously imported time.
-    val startMs=if (old.day==day) old.startMs else maxOf(old.syncedMs,date.atStartOfDay(zone).toInstant().toEpochMilli())
-    if (now.toEpochMilli()<=startMs || old.day>day) return HealthState.ERROR
-    val result=client.aggregate(AggregateRequest(
-        metrics=setOf(StepsRecord.COUNT_TOTAL),
-        timeRangeFilter=TimeRangeFilter.between(Instant.ofEpochMilli(startMs),now)
-    ))
-    store.syncSteps(day,startMs,now.toEpochMilli(),result[StepsRecord.COUNT_TOTAL] ?: 0L)
-    return HealthState.READY
-}
-
-internal const val healthMessage="仅在前台读取 Health Connect 的今日总步数。每步折合 0.65 米，点击前往球位才扣步。已同步的余额可跨天、跨局使用。"
+internal const val healthMessage="仅在前台读取一个来源的步数，每步折合 0.65 米。点击前往球位才扣步，余额跨天、跨局保留。"
 
 class HealthPrivacyActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -56,9 +24,9 @@ class HealthPrivacyActivity:ComponentActivity() {
                 Label("Pocket Golf",18,Accent,weight=FontWeight.Bold)
                 Spacer(Modifier.height(36.dp))
                 Label("步数与隐私",34,weight=FontWeight.Bold)
-                listOf(healthMessage,"打开游戏、返回前台、前往新球位或手动刷新时同步。不会读取路线、心率或其他健康数据，也不会在后台计步。",
-                    "本机仅保留最近一天的汇总数、同步时间、余额、扣步和球局进度。数据不会上传、出售或与其他应用共享。",
-                    "可在 Health Connect 中撤销读取权限。清除 Pocket Golf 的应用数据或卸载游戏可删除本机存档和余额，不会改动健康记录。"
+                listOf(healthMessage,"同意后，在打开游戏、返回前台、前往新球位或手动刷新时同步。健康服务提供当日汇总，手机计步器只计算已记录起点后的差额。我们不读取路线或心率，不在后台监听。",
+                    "游戏只在本机保存步数汇总、同步起点、最近读数和余额。球局保存击球结果、步行前后余额、来源和扣步数。游戏不上传、出售或分享这些记录。",
+                    "可在步数页停止同步，并在系统或健康服务设置中撤销读取权限。清除游戏的应用数据或卸载可删除本机存档和余额，不会改动健康记录。"
                 ).forEach { msg ->
                     Spacer(Modifier.height(24.dp))
                     androidx.compose.foundation.text.BasicText(msg,style=androidx.compose.ui.text.TextStyle(
