@@ -59,7 +59,7 @@ class Terrain private constructor(private val hole:Hole) {
     private val color=palette(hole.site)
     private val block=CourseBlock(hole)
     private val ink=HazardInk(hole)
-    private val matrix=Matrix()
+    private val worldToCanvas=Matrix()
     private val values=FloatArray(9)
     private val bounds=RectF((-block.half).toFloat(),(-block.back).toFloat(),
         block.half.toFloat(),block.top.toFloat())
@@ -220,17 +220,17 @@ class Terrain private constructor(private val hole:Hole) {
         values[0]=cos; values[1]=-sin; values[2]=camera.x(0.0,0.0)
         values[3]=-sin; values[4]=-cos; values[5]=camera.y(0.0,0.0,0.0)
         values[8]=1f
-        matrix.setValues(values)
+        worldToCanvas.setValues(values)
         c.drawColor(if(diffuse) color.rough.toInt() else 0xffd9f2f2.toInt())
         c.withSave {
-            concat(matrix)
+            concat(worldToCanvas)
             clipRect(bounds)
             drawColor(color.rough.toInt())
             layers(this,turf)
         }
         if(!diffuse) mesh.draw(c,camera)
         c.withSave {
-            concat(matrix)
+            concat(worldToCanvas)
             clipRect(bounds)
             ink.draw(this,camera.scale,diffuse)
             layers(this,onTop)

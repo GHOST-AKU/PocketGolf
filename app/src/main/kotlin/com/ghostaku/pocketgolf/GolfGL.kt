@@ -133,10 +133,12 @@ void main(){
             float wave=sin(dot(world.xy,vec2(.31,2.7))+sin(world.x*.67)+sky.y);
             float streak=wave+sin(dot(world.xy,vec2(-.37,4.8))+.6*wave);
             float glint=smoothstep(1.44,1.97,streak)*clear;
-            float grazing=pow(clamp(sky.z,0.,1.),5.);
-            float coast=1.-smoothstep(.0,.45,rgb.g);
-            color=mix(color,vec3(.09,.85,.86),.21*coast);
-            color=mix(color,vec3(.72,.97,1.),.23*grazing+.34*glint);
+            float coast=1.-smoothstep(.0,.50,rgb.g);
+            // Use the mesh water depth near the bank. A far mip of the
+            // land atlas may include grass, but water cannot inherit a green rim.
+            vec3 shelf=mix(vec3(.04,.52,.85),vec3(.13,.89,.87),coast);
+            color=mix(color,shelf,.12+.36*coast);
+            color=mix(color,vec3(.72,.97,1.),.23*sky.w+.34*glint);
         }else{
             vec3 N=normalize(n);
             float grade=clamp(dot(N.xy,vec2(-1.26,.84))+(N.z-1.)*1.34,-.46,.23);
@@ -329,7 +331,9 @@ internal class GolfGL(data:GolfData) {
         glUniform4f(eye,cam.eye.x.toFloat(),cam.eye.y.toFloat(),cam.eye.z.toFloat(),cam.relief.toFloat())
         glUniform2f(anchor,2*cam.anchorX/w-1,1-2*cam.anchorY/h)
         glUniform4f(lens,2*cam.scale/w,2*cam.scale/h,cam.convergence.toFloat(),1/1800f)
-        glUniform4f(sky,1-cam.horizon/h,cam.heading.toFloat(),cam.sinPitch.toFloat(),0f)
+        val pitch=cam.sinPitch.toFloat()
+        val squared=pitch*pitch
+        glUniform4f(sky,1-cam.horizon/h,cam.heading.toFloat(),pitch,squared*squared*pitch)
         for(batch in batches) batch.draw(mode,frame,width)
         // Draw the procedural sea and sky last so depth rejects covered fragments.
         glBindVertexArray(0)
