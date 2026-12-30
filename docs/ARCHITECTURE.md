@@ -1,6 +1,6 @@
 # Architecture
 
-See PRD §§4–6, 10 for normative details. Android Kotlin + Compose + native Canvas; Room for transactional local storage. iOS SwiftUI/Core Motion later. No required GMS.
+See PRD §§4–6, 10 for normative details. Android Kotlin + Compose + native Canvas; Room for transactional local storage. The [native iPhone app](../ios/README.md) uses SwiftUI, Core Motion, Core Graphics, and Metal. No required GMS.
 
 - SensorAdapter → SwingDetector → SwingResult → SimulationCore → CourseEngine → RoundRepository.
 - StepProvider → StepLedger → WalkLeg → CourseEngine. UI observes immutable state.
@@ -79,4 +79,4 @@ Director.kt chooses a side and framing from the completed shot trajectory. Manua
 
 The current Android package is com.ghostaku.pocketgolf, compiled against API 36 for target 35 and minimum 26. The separate .maps application and the 0.10.1 Godot experiment above are historical. The renderer, stroke simulation and vector plan share the same boundary functions in local metres. CourseBlock clips at a vertical section. SurfaceMesh cuts grid edges at shore intersections, duplicates material vertices there and keeps one horizontal level per lake. Ground normals remain independent from water normals. A stitched index stream keeps the shoreline and sand edges when distant. The renderer culls tiles against the homogeneous view volume, batches adjacent visible spans, and uses 24-byte packed vertices with 16-bit indices when possible. Render buffers and procedural textures are created for the active hole only.
 
-Room schema 4 upgrades schema 3 in place. StepSync is a foreground adapter around StepLedger. One selected source and a revision guard each deposit. A count since boot can only contribute a same-boot difference. The local round ledger connects the active Save to RoundLog, ShotLog and WalkLog. See [source policy](STEP-SOURCES.zh-CN.md) and [transaction semantics](ROUND-JOURNAL.zh-CN.md). The optional Swift package supplies the iOS wallet, separate from the Android build.
+Room schema 4 upgrades schema 3 in place. StepSync is a foreground adapter around StepLedger. One selected source and a revision guard each deposit. A count since boot can only contribute a same-boot difference. The local round ledger connects the active Save to RoundLog, ShotLog and WalkLog. See [source policy](STEP-SOURCES.zh-CN.md) and [transaction semantics](ROUND-JOURNAL.zh-CN.md). The iPhone target links the local PocketGolfSteps package. Its actor persists a protected wallet separately from the round journal and reconciles interrupted debits by walk ID. The Android build has no Swift dependencies.

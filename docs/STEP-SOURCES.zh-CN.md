@@ -33,7 +33,7 @@ Android 通用包保留 Health Connect，增加无需 GMS 的手机计步器。�
 
 ## iPhone
 
-本仓库提供 iOS 15 起的本地 Swift Package，位于 `ios/PocketGolfSteps`。它是宿主接入代码，尚无 iPhone 游戏包。宿主只维护一个 StepAccount 实例。在玩家点选后调用 connect，进入前台或手动刷新时调用 refresh。离开前台时取消调用任务。扣款重试复用同一个 walkSessionId。停止同步调用 disconnect，系统授权在设置或健康中管理。
+[iPhone 原生工程](../ios/README.md) 面向 iOS 16 及以上设备，已接入支持 iOS 15 起的本地 Swift Package `ios/PocketGolfSteps`。Motion 方案使用手机计步，完整方案另提供 Apple 健康。应用只维护一个 StepAccount 实例。在玩家点选后调用 connect，进入前台或手动刷新时调用 refresh。进入后台时取消调用任务，写入前再次确认应用仍在前台。扣款重试复用同一个 walkSessionId。停止同步调用 disconnect，系统授权在设置或健康中管理。
 
 * 默认使用 [CMPedometer](https://developer.apple.com/documentation/coremotion/cmpedometer/querypedometerdata(from:to:withhandler:))，系统最多可提供近七天历史，本产品只取当日。添加 NSMotionUsageDescription，建议说明“读取今天的手机步数，用来前往下一处球位。也可免授权游玩。”
 * 选择手表来源时启用 HealthKit capability 和 NSHealthShareUsageDescription，说明“只读健康中的步数合计，供你在球场步行使用。” 仅请求 [stepCount](https://developer.apple.com/documentation/healthkit/hkquantitytypeidentifier/stepcount) 读取权限，用 HKStatisticsQuery 取得系统累计值，不能将手机和手表另行相加。HealthKit 不披露读授权的具体拒绝状态，不把没有可读数据标成真实零步。

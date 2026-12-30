@@ -1,5 +1,9 @@
 # Pocket Golf
 
+**iPhone 源码** · [打开 Xcode 工程](ios/PocketGolf.xcodeproj) · [构建、签名与操作说明](ios/README.md)。最低 iOS 16，使用 SwiftUI、Core Motion 和 Metal，可选择仅手机计步或启用 Apple 健康。
+
+## Android
+
 Pocket Golf 0.10.3 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
 
 3D 视图使用 OpenGL ES 3.0，按当前球洞生成地形、建筑、树林与地表纹理。APK 无需携带 Godot 引擎和整套预生成场景。俯视图、文字和球仍以屏幕原始分辨率绘制。
