@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
     var power by mutableDoubleStateOf(0.0)
         private set
     private var timer: Job? = null
+    private var practiceFlight:Deferred<Flight>?=null
     private var active = false
     private var committed = false
     override fun onCreate(state: Bundle?) {
@@ -223,12 +224,15 @@ class MainActivity : ComponentActivity() {
     }
 
     fun cancel() {
+        if(panel==Panel.FLIGHT) return
+        practiceFlight?.cancel()
+        practiceFlight=null
         gate?.cancel()
         gate=null
         timer?.cancel()
         input.stop()
         power = 0.0
-        if (panel != Panel.FLIGHT) panel = Panel.MAP
+        panel = Panel.MAP
     }
     fun pause() {
         if (panel == Panel.FLIGHT) return
@@ -275,6 +279,7 @@ class MainActivity : ComponentActivity() {
         panel = Panel.SENSOR
         meter = Meter()
         var tick = 0L
+        var count=0
         input.start(SwingDetector(club==Club.PUTTER,left,continuous=practice)) { sample ->
             if (panel != Panel.SENSOR) return@start
             if (debug) trace = (trace + sample.rate.toFloat()).takeLast(160)
@@ -290,13 +295,22 @@ class MainActivity : ComponentActivity() {
             if (sample.result != null) {
                 val result = sample.result!!
                 if (practice && result.valid) {
-                    series++
-                    lastPractice=SimulationCore.shoot(r,result,aim,false,club)
+                    val number=++count
+                    practiceFlight?.cancel()
+                    val pending=simulate(r,result,aim,false,club)
+                    practiceFlight=pending
+                    lifecycleScope.launch {
+                        val latest=pending.await()
+                        if(practiceFlight===pending) {
+                            lastPractice=latest.shot
+                            series=number
+                        }
+                    }
                     Feedback.play(this,22,ToneGenerator.TONE_PROP_BEEP2)
                     return@start
                 }
                 input.stop()
-                if (practice && series>0) { endSeries(); return@start }
+                if (practice && practiceFlight!=null) { endSeries(); return@start }
                 if (!result.valid) {
                     // Keep a readable reason and a direct retry at the ball. Re-arming
                     // still requires an explicit tap, even on an interrupted attempt.
@@ -307,13 +321,15 @@ class MainActivity : ComponentActivity() {
     }
 
     fun endSeries() {
-        val r=round ?: return
-        val last=lastPractice ?: return
+        val pending=practiceFlight ?: return
         if (!practice || panel!=Panel.SENSOR) return
         input.stop()
-        flight=Flight(r,last)
-        committed=true
         panel=Panel.FLIGHT
+        committed=true
+        lifecycleScope.launch {
+            flight=pending.await()
+            practiceFlight=null
+        }
     }
 
     fun moveRing(x: Double, y: Double) {
@@ -343,29 +359,49 @@ class MainActivity : ComponentActivity() {
         score(SwingResult(true,1.0,p))
     }
 
+    // Snapshot all inputs before leaving the main thread. Physics, terrain
+    // sampling and camera planning share the same immutable shot.
+    private fun simulate(r:Round,swing:SwingResult,angle:Double,byTouch:Boolean,stick:Club) =
+        lifecycleScope.async(Dispatchers.Default) {
+            val shot=SimulationCore.shoot(r,swing,angle,byTouch,stick)
+            ensureActive()
+            Flight(r,shot).also { if(it.touchdown>=2) it.direction }
+        }
+
     private fun score(swing: SwingResult) {
         val r = round ?: return
         if (!swing.valid || r.stage!=Stage.PLAY || (panel != Panel.TOUCH && panel != Panel.SENSOR)) return
+        val rehearsal=practice
+        val sandbox=single
+        val receipt=if(rehearsal || sandbox) null else gate ?: return
+        val angle=aim
+        gate=null
         timer?.cancel()
-        val shot = SimulationCore.shoot(r,swing,aim,touch,club)
-        val event=if(practice || single) null else (gate?.confirm(shot,aim) ?: return)
-        Feedback.play(this, 42, ToneGenerator.TONE_PROP_BEEP2)
-        flight = Flight(r,shot)
-        panel = Panel.FLIGHT
-        if (practice) {
-            committed = true
-            return
-        }
-        if(single) {
-            val next=r.settle(shot,System.currentTimeMillis())
-            round=if(next.stage==Stage.WALK) next.copy(stage=Stage.ARRIVED) else next
-            committed=true
-            return
-        }
-        committed = false
+        committed=false
+        panel=Panel.FLIGHT
+        val pending=simulate(r,swing,angle,touch,club)
+        Feedback.play(this,42,ToneGenerator.TONE_PROP_BEEP2)
         lifecycleScope.launch {
+            val replay=pending.await()
+            val shot=replay.shot
+            if(rehearsal || sandbox) {
+                if(!rehearsal) {
+                    val next=r.settle(shot,System.currentTimeMillis())
+                    round=if(next.stage==Stage.WALK) next.copy(stage=Stage.ARRIVED) else next
+                }
+                committed=true
+                flight=replay
+                return@launch
+            }
+            val event=receipt?.confirm(shot,angle)
+            if(event==null) {
+                panel=Panel.MAP
+                hint="本杆未确认，请从原球位重试"
+                return@launch
+            }
+            flight=replay
             try {
-                val save=store.record(requireNotNull(event))
+                val save=store.record(event)
                 official=save
                 round=save.round
             } catch(e:CancellationException) { throw e }

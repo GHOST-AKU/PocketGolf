@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import golf.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.conflate
 import java.util.Locale
 import kotlin.math.*
 
@@ -178,7 +179,12 @@ private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: Strin
 @Composable
 private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>) {
     val points = flight.shot.path
-    val frame=(points.lastIndex*progress.value).toInt().coerceIn(points.indices)
+    // The camera moves on every display frame. Re-layout the distance text
+    // only when its 50 ms time slice changes, including the final frame.
+    val frame by remember(flight,progress) { derivedStateOf {
+        val i=(points.lastIndex*progress.value).toInt().coerceIn(points.indices)
+        if(i==points.lastIndex) i else i/6*6
+    } }
     val position=points[frame]
     val notice=max(96,points.lastIndex*1100/flight.shot.playbackMillis)
     val impact=flight.shot.impacts.lastOrNull { frame-it.index in 0..notice }
@@ -187,15 +193,15 @@ private fun BoxScope.FlightLabels(h: Dp, flight: Flight, progress: State<Float>)
         if(position.z>.1) fmt("离地 %.1f m",position.z) else null)
     CenterAt(h*0.35f) {
         Label(when {
-            progress.value >= 1f && flight.shot.inCup -> "进洞！"
-            progress.value >= 1f && flight.shot.cupResult==CupResult.LIP_OUT -> "擦过洞沿"
-            progress.value >= 1f && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
-            progress.value >= 1f && flight.feature -> "错过洞口"
-            progress.value >= 1f -> flight.shot.lie.label
+            frame==points.lastIndex && flight.shot.inCup -> "进洞！"
+            frame==points.lastIndex && flight.shot.cupResult==CupResult.LIP_OUT -> "擦过洞沿"
+            frame==points.lastIndex && flight.feature && (flight.cup-points.last()).length()<1 -> fmt("距洞 %.0f 厘米",(flight.cup-points.last()).length()*100)
+            frame==points.lastIndex && flight.feature -> "错过洞口"
+            frame==points.lastIndex -> flight.shot.lie.label
             impact!=null -> impact.message()
-            flight.shot.cupResult==CupResult.RIM && progress.value*points.lastIndex>=flight.contact -> "绕杯中"
-            flight.feature && progress.value*points.lastIndex>flight.approach -> "洞口特写"
-            progress.value < 0.01f -> "击球"
+            flight.shot.cupResult==CupResult.RIM && frame>=flight.contact -> "绕杯中"
+            flight.feature && frame>flight.approach -> "洞口特写"
+            frame==0 -> "击球"
             position.z > 0 -> "飞行中"
             else -> "滚动中"
         },20,Primary,-.5f,FontWeight.Bold)
@@ -306,27 +312,26 @@ private fun BoxScope.HitTarget(y: Dp, name: String, action: () -> Unit) {
 
 @Composable
 private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
-    val m = a.meter
-    val ready = m.phase in Phase.ARMED..Phase.VALID
-    val rejected = m.phase == Phase.REJECTED
+    val phase by remember(a) { derivedStateOf { a.meter.phase } }
+    val ready = phase in Phase.ARMED..Phase.VALID
+    val rejected = phase == Phase.REJECTED
     val touch = a.panel == Panel.TOUCH
     val ink = Primary
     val rolling=touch && ready && a.club==Club.PUTTER
-    val sample=if(rolling) remember(a.round,a.aim,a.power) {
-        val effort=if(a.power>0) a.power else Club.PUTTER.reference
-        SimulationCore.shoot(a.round!!,SwingResult(true,1.0,effort),a.aim,true,Club.PUTTER)
+    val sample=if(rolling) forecast(a.round!!,Club.PUTTER) {
+        a.aim to (if(a.power>0) a.power else Club.PUTTER.reference)
     } else null
     val title = when {
         a.practice && !touch && a.series>0 -> fmt("%.1f m",a.lastPractice!!.distance())
         rejected -> "再试一杆"
-        m.phase == Phase.STILL -> "握稳手机"
+        phase == Phase.STILL -> "握稳手机"
         !ready -> "对准圆环"
         sample!=null && a.power>0 -> fmt("约 %.2f m",sample.distance())
         touch && a.power > 0 -> fmt("%.0f %%",a.power*100)
         touch -> "下拉后松开"
-        m.phase == Phase.BACK -> "沿弧线下挥"
-        m.phase == Phase.DOWN -> "挥过球位"
-        m.phase != Phase.ARMED -> "顺势收杆"
+        phase == Phase.BACK -> "沿弧线下挥"
+        phase == Phase.DOWN -> "挥过球位"
+        phase != Phase.ARMED -> "顺势收杆"
         a.club==Club.PUTTER -> "轻轻推杆"
         else -> "转肩上杆"
     }
@@ -344,7 +349,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
     CenterAt(h*0.29f) {
         val help = when {
             a.practice && !touch && a.series>0 -> "继续来回挥杆，或回看上一球"
-            rejected -> m.result?.errorReason.orEmpty()
+            rejected -> a.meter.result?.errorReason.orEmpty()
             touch && !ready -> "拖动白球到中心，稳住片刻"
             sample!=null && a.power>0 -> when {
                 sample.inCup -> "球路对准  ·  松开轻推"
@@ -353,7 +358,7 @@ private fun BoxScope.MotionLabels(a: MainActivity,h: Dp) {
             }
             sample!=null -> fmt("距洞 %.2f m  ·  下拉调推距",a.round!!.distance())
             touch -> fmt("下拉调力度  ·  点球固定 %.0f%%",a.club.reference*100)
-            m.phase == Phase.STILL -> "双手握稳，保持舒适姿势"
+            phase == Phase.STILL -> "双手握稳，保持舒适姿势"
             !ready -> "保持握姿，等到轻震"
             a.club==Club.PUTTER -> "小幅后摆，向前推过球位"
             else -> if(a.left) "向左转肩，向右挥过球位" else "向右转肩，向左挥过球位"
@@ -412,11 +417,11 @@ private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
 }
 
 @Composable
-private fun BoxScope.Diagnostics(a: MainActivity,r: Round) {
+private fun BoxScope.Diagnostics(a: MainActivity,r: Round,required:Int) {
     Column(Modifier.align(Alignment.CenterStart).background(Paper.copy(alpha=.92f)).padding(10.dp)) {
         val m = a.meter
         Label(fmt("%s  %.1f Hz  %.2f rad/s",m.phase,m.hz,m.rate),12,Accent)
-        Label("t = ${m.ns} ns · ${r.source.ifEmpty { "—" }} · ${r.credit}/${r.leg().required}",11)
+        Label("t = ${m.ns} ns · ${r.source.ifEmpty { "—" }} · ${r.credit}/$required",11)
         Canvas(Modifier.size(205.dp,64.dp)) {
             val points = a.trace
             for (i in 1 until points.size) {
@@ -428,10 +433,59 @@ private fun BoxScope.Diagnostics(a: MainActivity,r: Round) {
     }
 }
 
+// Keep one running prediction and the most recent input. Cancelling a
+// coroutine for every touch event still leaves its CPU work running.
+@Composable
+internal fun forecast(r:Round,club:Club,input:()->Pair<Double,Double>):Shot? {
+    val latest by rememberUpdatedState(input)
+    val result=remember(r,club) { mutableStateOf<Shot?>(null,referentialEqualityPolicy()) }
+    LaunchedEffect(r,club) {
+        snapshotFlow { latest() }.conflate().collect { (aim,power) ->
+            result.value=withContext(Dispatchers.Default) {
+                SimulationCore.shoot(r,SwingResult(true,1.0,power),aim,true,club)
+            }
+        }
+    }
+    return result.value
+}
+
+@Composable
+private fun pulseFor(mode:Panel,r:Round,reduced:Boolean):State<Float> {
+    // Two sweeps draw attention to the next action. Once settled, staying on
+    // a map should not schedule any frames. The input dial stays responsive.
+    val value=remember(mode,r.id,r.shots,r.stage,reduced) { Animatable(0f) }
+    LaunchedEffect(value) {
+        if(reduced) return@LaunchedEffect
+        when(mode) {
+            Panel.MAP -> if(r.stage==Stage.PLAY || r.stage==Stage.WALK) {
+                repeat(2) {
+                    value.snapTo(0f)
+                    value.animateTo(1f,tween(2200,easing=LinearEasing))
+                }
+            }
+            Panel.TOUCH -> while(isActive) {
+                value.animateTo(1f,tween(2200,easing=LinearEasing))
+                value.snapTo(0f)
+            }
+            else -> Unit
+        }
+    }
+    return value.asState()
+}
+
+@Composable
+internal fun preparedTerrain(hole:Hole):Terrain? {
+    val plan=remember(hole.site) { mutableStateOf<Terrain?>(null) }
+    LaunchedEffect(hole.site) {
+        plan.value=withContext(Dispatchers.Default) { Terrain.plan(hole) }
+    }
+    return plan.value
+}
+
 @Composable
 fun PocketGolf(a: MainActivity) {
     val r = a.round ?: return
-    val terrain = remember(r.holeIndex) { Terrain.render(r.hole()) }
+    val terrain = preparedTerrain(r.hole())
     val mode = a.panel
     val motion = mode == Panel.TOUCH || mode == Panel.SENSOR
     val flight = a.flight
@@ -439,20 +493,17 @@ fun PocketGolf(a: MainActivity) {
     var finalShot by remember(r.id) { mutableStateOf<Flight?>(null) }
     val walk = current.stage == Stage.WALK
     val done = current.stage == Stage.ARRIVED || current.stage == Stage.WON
-    // A full trajectory can contain several hundred physics steps. Aim
-    // gestures only publish the latest completed preview, never queued work.
     val club=a.club
-    val aim=a.aim
-    var preview by remember(current,club) { mutableStateOf<Shot?>(null) }
-    LaunchedEffect(current,club,aim) {
-        if(current.stage==Stage.PLAY) {
-            preview=withContext(Dispatchers.Default) {
-                SimulationCore.shoot(current,SwingResult(true,1.0,club.reference),aim,true,club)
-            }
-        }
+    val forecast=if(mode==Panel.MAP && current.stage==Stage.PLAY)
+        forecast(current,club) { a.aim to club.reference } else null
+    // Use the settled round to plan the walk during replay, before the HUD
+    // needs its price. A missing route must never appear as a free walk.
+    val routeState=remember(r.id,r.shots) { mutableStateOf<List<V>?>(null) }
+    val needsRoute=r.stage==Stage.WALK || r.stage==Stage.ARRIVED
+    LaunchedEffect(r.id,r.shots,needsRoute) {
+        if(needsRoute) routeState.value=withContext(Dispatchers.Default) { r.route() }
     }
-    val forecast=preview
-    val route = remember(current.id,current.shots) { if (walk || current.stage==Stage.ARRIVED) current.route() else emptyList() }
+    val route=routeState.value.orEmpty()
     var angled by remember(current.id,current.shots) { mutableStateOf(false) }
     var camera by remember { mutableStateOf(a.prefs.camera()) }
     fun selectCamera(next:CameraMode) {
@@ -464,9 +515,8 @@ fun PocketGolf(a: MainActivity) {
         angled=on
     }
     var orbit by remember(current.id,current.shots) { mutableStateOf(Orbit()) }
-    val tilt=animateFloatAsState(if(angled) 1f else 0f,
-        tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
-    val armed = motion && a.meter.phase in Phase.ARMED..Phase.VALID
+    val target by remember(a) { derivedStateOf { a.meter.phase } }
+    val armed = motion && target in Phase.ARMED..Phase.VALID
     val t = remember(flight) { Animatable(0f) }
     LaunchedEffect(flight) {
         if (flight != null) {
@@ -478,12 +528,10 @@ fun PocketGolf(a: MainActivity) {
     val reveal = animateFloatAsState(if (motion) 1f else 0f,tween(if (a.reduced) 0 else 370),label="lens")
     val green = animateFloatAsState(if (armed) 1f else 0f,tween(if (a.reduced) 0 else 300),label="lock")
     val arrival = animateFloatAsState(if (done) 1f else 0f,tween(if (a.reduced) 0 else 530,delayMillis=if(!a.reduced && current.stage==Stage.ARRIVED) 1060 else 0),label="arrive")
-    val required = remember(route) { WalkLeg(route.zipWithNext { a,b -> (b-a).length() }.sum()).required }
+    val required = remember(route) { WalkLeg((1 until route.size).sumOf { (route[it]-route[it-1]).length() }).required }
     val progress = animateFloatAsState(if (done) 1f else if (walk) current.credit.toFloat()/required.coerceAtLeast(1) else 0f,
         tween(if (a.reduced) 0 else 1020),label="walk")
-    val pulse = if (!a.reduced && !done && (mode==Panel.MAP || motion))
-        rememberInfiniteTransition(label="pulse").animateFloat(0f,1f,
-            infiniteRepeatable(tween(2200,easing=LinearEasing)),label="halo") else remember { mutableFloatStateOf(0f) }
+    val pulse=pulseFor(mode,current,a.reduced)
     BackHandler {
         when (mode) {
             Panel.PAUSE -> a.resumePlay()
@@ -491,7 +539,6 @@ fun PocketGolf(a: MainActivity) {
             else -> a.cancel()
         }
     }
-    val target = a.meter.phase
     val dragInput = Modifier.pointerInput(mode,r.stage,target,angled) {
             if(angled && mode==Panel.MAP && r.stage==Stage.PLAY) {
                 awaitEachGesture {
@@ -556,7 +603,15 @@ fun PocketGolf(a: MainActivity) {
         }
     BoxWithConstraints(Modifier.fillMaxSize().background(Paper).then(dragInput)) {
         val h = maxHeight
-        val surface=if(camera==CameraMode.TOP) null else courseSurface(r.hole(),playfield=true)
+        // A new hole opens as a vector plan. Start the dedicated GL worker
+        // only on a 3D request or while arming an aerial shot, then reuse it.
+        var warmed by remember(r.holeIndex,camera==CameraMode.TOP) { mutableStateOf(false) }
+        val wants3D=camera!=CameraMode.TOP && (angled ||
+            (!a.reduced && club!=Club.PUTTER && (motion || flight!=null)))
+        if(wants3D && !warmed) SideEffect { warmed=true }
+        val surface=if(wants3D || warmed) courseSurface(r.hole(),playfield=true) else null
+        val tilt=animateFloatAsState(if(angled && surface?.loading!=true) 1f else 0f,
+            tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { canvas ->
                 val c = canvas.nativeCanvas
@@ -567,20 +622,20 @@ fun PocketGolf(a: MainActivity) {
                     val lens = reveal.value
                     val win = current.stage == Stage.WON
                     if (win) {
-                        if (arrival.value < 1f) finalShot?.let {
-                            c.course(terrain,w,height,it.from,0f,pulse.value,it,1f,0f,0f)
+                        if (terrain!=null && arrival.value < 1f) finalShot?.let {
+                            c.course(terrain,w,height,it.from,0f,pulse.value,it,1f,0f,0f,density=scale)
                         }
                         c.drawCircle(w/2,height*.515f,height*arrival.value,paint(LOCK))
                         if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
-                    } else if (lens < 1f && (!done || arrival.value < 1f)) {
+                    } else if (terrain!=null && lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface,camera)
+                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface,camera,scale)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
                         c.withSave {
                             val cy = height*(0.738f - 0.238f*lens)
-                            c.clipPath(android.graphics.Path().apply {
+                            if(lens<1f || w>height) c.clipPath(android.graphics.Path().apply {
                                 addCircle(w/2,cy,height*0.75f*lens,android.graphics.Path.Direction.CW)
                             })
                             c.translate(0f,cy-height/2)
@@ -604,6 +659,9 @@ fun PocketGolf(a: MainActivity) {
             motion -> MotionLabels(a,h)
             done -> if (arrival.value > 0.55f) Finish(a,r,h)
             flight != null -> FlightLabels(h,flight,t.asState())
+            mode==Panel.FLIGHT -> Unit
+            terrain==null -> CenterAt(0.dp) { Label(current.hole().name,21) }
+            walk && route.isEmpty() -> CenterAt(h*.35f) { Label("正在规划步行路线",17) }
             else -> PlayLabels(a,current,h,walk,forecast,angled,(required-current.credit).coerceAtLeast(0))
         }
         if(mode==Panel.MAP && r.stage==Stage.PLAY) {
@@ -618,12 +676,12 @@ fun PocketGolf(a: MainActivity) {
                 if(mode==Panel.MAP) setAngle(next!=CameraMode.TOP)
             }
         }
-        if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r)
+        if (a.debug && BuildConfig.DEBUG) Diagnostics(a,r,required)
         if (mode == Panel.SAFETY) Lesson(a)
         if (mode == Panel.PAUSE) Settings(a)
         if (mode == Panel.BAG) Bag(a,r)
         if (mode == Panel.GUIDE) Atlas(a,r)
-        if (mode == Panel.WALLET) StepBalance(a,r)
+        if (mode == Panel.WALLET) StepBalance(a,if(walk && route.isNotEmpty()) (required-current.credit).coerceAtLeast(0) else 0)
         if (mode == Panel.REVIEW) Review(a,a.review!!)
     }
 }

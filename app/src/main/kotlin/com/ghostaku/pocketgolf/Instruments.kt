@@ -80,22 +80,47 @@ internal fun Canvas.pin(x: Float,y: Float, putt: Boolean, phase: Float, radius:F
     restore()
 }
 
-private fun Canvas.ticks(x: Float,y: Float,r: Float,count: Int,alpha: Int,full: Boolean) {
-    val marks = paint(INK,1f)
-    save()
-    translate(x,y)
-    for (i in 0 until count) {
-        val major = i%5 == 0
-        val distance = min(i,count-i)
-        if (full || distance <= count/4) {
-            marks.alpha = (if (major) alpha else alpha*0.56).toInt()
-            marks.strokeWidth = if (major) 1.5f else 0.85f
-            drawLine(0f,-r,0f,-r + if (major) 10f else 5f,marks)
+// Each dial has a fixed count. Batch the graduations by stroke weight.
+private class Graduations(private val count:Int,opacity:Int,private val full:Boolean) {
+    private val major=paint(INK,1.5f).apply { alpha=opacity }
+    private val minor=paint(INK,.85f).apply { alpha=(opacity*.56).toInt() }
+    private val long=FloatArray(4*((count+4)/5))
+    private val short=FloatArray(4*count)
+    private var n=0
+    private var m=0
+    private var radius=0f
+    fun draw(c:Canvas,x:Float,y:Float,r:Float) {
+        if(radius!=r) {
+            radius=r
+            n=0
+            m=0
+            for(i in 0 until count) {
+                if(!full && min(i,count-i)>count/4) continue
+                val a=2*PI*i/count
+                val dx=sin(a).toFloat()
+                val dy=-cos(a).toFloat()
+                val big=i%5==0
+                val lines=if(big) long else short
+                val k=if(big) n else m
+                val end=r-if(big) 10f else 5f
+                lines[k]=r*dx
+                lines[k+1]=r*dy
+                lines[k+2]=end*dx
+                lines[k+3]=end*dy
+                if(big) n+=4 else m+=4
+            }
         }
-        rotate(360f/count)
+        c.save()
+        c.translate(x,y)
+        c.drawLines(long,0,n,major)
+        c.drawLines(short,0,m,minor)
+        c.restore()
     }
-    restore()
 }
+
+private val putterTicks=Graduations(72,180,false)
+private val sightTicks=Graduations(96,220,false)
+private val motionTicks=Graduations(120,206,true)
 
 private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: Float) {
     save()
@@ -103,7 +128,7 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: F
     rotate(aim)
     if (ballRadius>0f) {
         drawCircle(0f,0f,32f,paint(0xbaffffff,1.4f))
-        ticks(0f,0f,46f,72,180,false)
+        putterTicks.draw(this,0f,0f,46f)
         drawPath(path("M-4 -44 L0 -55 L4 -44Z"),paint(INK))
         drawCircle(1f,2f,ballRadius+1f,paint(0x50163415))
         rollingBall(0f,0f,ballRadius,0.0,0f)
@@ -114,7 +139,7 @@ private fun Canvas.sight(x: Float,y: Float,aim: Float,pulse: Float,ballRadius: F
     drawCircle(0f,0f,48f,paint(0x70ffffff))
     drawArc(-47f,-47f,47f,47f,202f,98f,false,paint(WHITE,2f))
     drawCircle(0f,0f,48f,paint(0xd0ffffff,1.15f))
-    ticks(0f,0f,75f,96,220,false)
+    sightTicks.draw(this,0f,0f,75f)
     drawPath(path("M-5 -69 L0 -82 L5 -69Z"),paint(INK))
     drawCircle(0f,0f,37f+10*pulse,paint(WHITE,1.5f).apply { alpha = ((1-pulse)*214).toInt() })
     ball(0f,0f,32f)
@@ -126,7 +151,7 @@ internal fun Canvas.course(
     terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
     flight: Flight?, t: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList(),
     tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseLink?=null,
-    cameraMode:CameraMode=CameraMode.AUTO
+    cameraMode:CameraMode=CameraMode.AUTO, density:Float=1f
 ) {
     val hole=r.hole()
     val walk=r.stage==Stage.WALK || r.stage==Stage.ARRIVED
@@ -238,8 +263,8 @@ internal fun Canvas.course(
     restore()
     save()
     clipPath(cut)
-    if(!useGL) terrain.draw(this,camera,w,h,stationary=flight==null && !walk && (tilt==0f || tilt==1f))
-    if (putt) greenMesh(hole,camera,w,h,pulse)
+    if(!useGL) terrain.draw(this,camera,w,h,stationary=flight==null && arrival==0f && (!walk || progress==0f) && tilt==0f,density=density)
+    if (putt) terrain.putting.draw(this,camera,w,h,pulse)
     restore()
     if (!walk && flight == null && forecast!=null) {
         val line=terrain.previewLine(forecast,camera)
@@ -324,8 +349,8 @@ internal fun Canvas.course(
     } else if (walk) {
         val x = sx(r.x,r.y)
         val y = sy(r.x,r.y)
-        val steps = route.zipWithNext { a,b -> (b-a).length() }
-        var left = steps.sum()*progress
+        val steps = terrain.segments(route)
+        var left = if(progress==0f) 0.0 else steps.sum()*progress
         var ux = cx
         var uy = base
         val trail = Path().apply { moveTo(cx,base) }
@@ -401,7 +426,7 @@ internal fun Canvas.instrument(w: Float,h: Float,m: Meter,power: Float,pulse: Fl
     drawArc(x-r-13,y-r-13,x+r+13,y+r+13,188f,82f,false,paint(WHITE,2f))
     drawLine(0f,y,w,y,hairline)
     drawLine(x,y-r-38,x,y+r+38,hairline)
-    ticks(x,y,r,120,206,true)
+    motionTicks.draw(this,x,y,r)
     drawCircle(x,y,target,paint(INK,1.75f))
     drawCircle(x+offset,y+dy,target,paint(if (ready) 0x40ffffff else 0x351851ff))
     drawCircle(x+offset,y+dy,target,paint(if (ready) WHITE else accent,4f))
@@ -431,10 +456,11 @@ internal fun Canvas.swingArc(x: Float, y: Float, r: Float, progress: Float, left
     val turn = -u*progress*63
     drawArc(x-r,cy-r,x+r,cy+r,23f,134f,false,paint(0x60324844,r*.012f))
     drawArc(x-r,cy-r,x+r,cy+r,90f,turn,false,paint(BLUE,r*.031f))
+    val mark=paint(INK,r*.01f)
     for (i in -11..11) {
         save()
         rotate(i*6f,x,cy)
-        drawLine(x,cy+1.05f*r,x,cy+(if (i%5 == 0) 1.13f else 1.09f)*r,paint(INK,r*.01f))
+        drawLine(x,cy+1.05f*r,x,cy+(if (i%5 == 0) 1.13f else 1.09f)*r,mark)
         restore()
     }
     val dot = r*0.102f

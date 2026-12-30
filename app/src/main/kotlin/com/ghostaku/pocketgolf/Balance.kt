@@ -17,7 +17,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun StepBalance(a:MainActivity,r:Round) {
+internal fun StepBalance(a:MainActivity,price:Int) {
     val account=a.wallet
     val sameDay=account.day==LocalDate.now().toEpochDay()
     val used=if(sameDay) account.used else 0L
@@ -25,7 +25,6 @@ internal fun StepBalance(a:MainActivity,r:Round) {
     val balance=account.available
     val total=balance+used
     val health=a.health
-    val price=remember(r) { if(r.stage==Stage.WALK) r.leg().remaining else 0 }
     Column(Modifier.fillMaxSize().background(Paper).clickable(enabled=false){}.systemBarsPadding()
         .verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=8.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {

@@ -23,21 +23,17 @@ class Options(context: Context) {
 }
 
 object Feedback {
-    fun play(context: Context, length: Long = 28, tone: Int = ToneGenerator.TONE_PROP_BEEP) {
-        val opt = Options(context)
+    fun play(context: MainActivity, length: Long = 28, tone: Int = ToneGenerator.TONE_PROP_BEEP) {
+        val opt = context.prefs
         if (length > 0 && opt.enabled("haptic")) {
             @Suppress("DEPRECATION")
             val v = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(VibratorManager::class.java).defaultVibrator
                 else context.getSystemService(Vibrator::class.java)
             v?.vibrate(VibrationEffect.createOneShot(length, VibrationEffect.DEFAULT_AMPLITUDE))
         }
-        if (opt.enabled("sound")) runCatching {
-            val player = ToneGenerator(AudioManager.STREAM_MUSIC, 50)
-            player.startTone(tone, 130)
-            Handler(Looper.getMainLooper()).postDelayed({ player.release() }, 220)
-        }
+        if (opt.enabled("sound")) context.cupAudio.tone(tone)
     }
-    fun arrive(context: Context) = play(context, 75, ToneGenerator.TONE_PROP_ACK)
+    fun arrive(context: MainActivity) = play(context, 75, ToneGenerator.TONE_PROP_ACK)
 }
 
 class CupAudio(private val activity:MainActivity) {
@@ -58,5 +54,22 @@ class CupAudio(private val activity:MainActivity) {
             vibrator?.vibrate(VibrationEffect.createOneShot(ms,VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
-    fun close()=output.release()
+    private val audioThread=lazy { HandlerThread("Golf cues").apply { start() } }
+    private val cues by lazy { Handler(audioThread.value.looper) }
+    private var player:ToneGenerator?=null
+    fun tone(id:Int) {
+        cues.post {
+            runCatching {
+                val p=player ?: ToneGenerator(AudioManager.STREAM_MUSIC,50).also { player=it }
+                p.startTone(id,130)
+            }
+        }
+    }
+    fun close() {
+        if(audioThread.isInitialized()) {
+            cues.post { player?.release() }
+            audioThread.value.quitSafely()
+        }
+        output.release()
+    }
 }

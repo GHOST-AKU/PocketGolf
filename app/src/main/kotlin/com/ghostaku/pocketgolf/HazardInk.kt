@@ -3,6 +3,7 @@ package com.ghostaku.pocketgolf
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
@@ -88,8 +89,26 @@ internal class HazardInk(private val hole:Hole) {
         drawPath(path,line)
     }
 
-    fun draw(canvas:Canvas,ppm:Float,atlas:Boolean) = with(canvas) {
+    private fun Shape.visible(clip:Rect,pad:Float)=bounds.right+pad>=clip.left &&
+        bounds.left-pad<=clip.right && bounds.bottom+pad>=clip.top && bounds.top-pad<=clip.bottom
+
+    private fun Canvas.ripples(s:Shape) {
+        val width=(s.span*.0054f).coerceIn(.053f,.24f)
+        stroke(s.marks,0x4811ccef,width)
+        stroke(s.shimmer,0x9ccaffff,width*1.22f)
+    }
+
+    private val openSea=hole.site==Site.CLIFF || hole.site==Site.SPIT
+    fun bay(canvas:Canvas,ppm:Float,clip:Rect) {
+        if(!openSea) return
+        for(s in lakes) if(ppm*s.span>17 && s.visible(clip,0f)) {
+            canvas.withClip(s.edge) { ripples(s) }
+        }
+    }
+
+    fun draw(canvas:Canvas,ppm:Float,atlas:Boolean,clip:Rect) = with(canvas) {
         for(s in traps) {
+            if(!s.visible(clip,1f)) continue
             val lip=min(.87f,s.span*.21f)
             stroke(s.edge,0xaa236833,lip*.62f)
             coat(s.edge,0xffffe5a2)
@@ -103,6 +122,10 @@ internal class HazardInk(private val hole:Hole) {
             }
         }
         for(s in lakes) {
+            if(!s.visible(clip,1.5f)) continue
+            // These two open bays form the coast itself. Do not close them
+            // with an oval in the sea. Keep the full lake for the 3D atlas.
+            if(!atlas && openSea) continue
             val masonry=s.o.style==Bank.QUAY || s.o.style==Bank.PAN
             val lip=if(masonry) .74f else min(s.span*.06f,1.25f)
             val shallow=if(masonry) 2.85f else (s.span*.29f).coerceIn(1.4f,13f)
@@ -121,11 +144,7 @@ internal class HazardInk(private val hole:Hole) {
                 withTranslation(-lip*.48f,lip*.83f) {
                     stroke(s.edge,0x6b005175,lip*1.38f)
                 }
-                if(atlas || ppm*s.span>17) {
-                    val width=(s.span*.0054f).coerceIn(.053f,.24f)
-                    stroke(s.marks,0x4811ccef,width)
-                    stroke(s.shimmer,0x9ccaffff,width*1.22f)
-                }
+                if(atlas || ppm*s.span>17) ripples(s)
                 if(s.o.style==Bank.PAN) {
                     line.color=0xbbf3ffff.toInt()
                     line.strokeWidth=.62f

@@ -197,6 +197,7 @@ internal class GolfGL(data:GolfData) {
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE)
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE)
         glGenerateMipmap(GL_TEXTURE_2D)
+        glClearColor(.851f,.949f,.949f,1f)
         glEnable(GL_DEPTH_TEST)
         check(glGetError()==GL_NO_ERROR) { "Course upload failed" }
     }
@@ -272,7 +273,7 @@ internal class GolfGL(data:GolfData) {
         private fun range(first:Int,end:Int) {
             glDrawElements(GL_TRIANGLES,end-first,indexType,first*elementBytes)
         }
-        private fun ground(frame:ViewFrame,pixelWidth:Int) {
+        private fun ground(frame:ViewFrame,pixelWidth:Int,playfield:Boolean) {
             val (c,w,h)=frame
             // LOD is relative to physical texels in the GL buffer, regardless
             // of the phone's UI density. Hysteresis avoids oscillation on zoom.
@@ -280,9 +281,12 @@ internal class GolfGL(data:GolfData) {
             wide=span<(if(wide) 7.5 else 6.0)
             val parts=tiles ?: return range(if(wide) near else 0,if(wide) near+far else near)
             val ax=2*c.anchorX/w-1
-            val ay=1-2*c.anchorY/h
+            // Expand the projected Y axis so that tile visibility uses
+            // just the portion exposed by the paper mask, with a guard band.
+            val window=if(playfield) .66f else 1f
+            val ay=(1-2*c.anchorY/h)/window
             val sx=2*c.scale/w
-            val sy=2*c.scale/h
+            val sy=2*c.scale/h/window
             var first=-1
             var end=0
             for(tile in parts) {
@@ -296,13 +300,13 @@ internal class GolfGL(data:GolfData) {
             }
             if(first>=0) range(first,end)
         }
-        fun draw(mode:Int,frame:ViewFrame,pixelWidth:Int) {
+        fun draw(mode:Int,frame:ViewFrame,pixelWidth:Int,playfield:Boolean) {
             glBindVertexArray(vao[0])
             when {
                 far>0 -> {
                     glUniform1i(mode,1)
                     glEnable(GL_CULL_FACE)
-                    ground(frame,pixelWidth)
+                    ground(frame,pixelWidth,playfield)
                     glDisable(GL_CULL_FACE)
                 }
                 copies>0 -> {
@@ -325,7 +329,7 @@ internal class GolfGL(data:GolfData) {
         // The smaller course guide uses the entire texture.
         if(playfield) {
             glEnable(GL_SCISSOR_TEST)
-            glScissor(0,height/8,width,3*height/4+1)
+            glScissor(0,height*16/100,width,height*64/100+2)
         }
         glUniform4f(axis,cam.ca.toFloat(),cam.sa.toFloat(),cam.cosPitch.toFloat(),cam.sinPitch.toFloat())
         glUniform4f(eye,cam.eye.x.toFloat(),cam.eye.y.toFloat(),cam.eye.z.toFloat(),cam.relief.toFloat())
@@ -333,12 +337,16 @@ internal class GolfGL(data:GolfData) {
         glUniform4f(lens,2*cam.scale/w,2*cam.scale/h,cam.convergence.toFloat(),1/1800f)
         val pitch=cam.sinPitch.toFloat()
         val squared=pitch*pitch
-        glUniform4f(sky,1-cam.horizon/h,cam.heading.toFloat(),pitch,squared*squared*pitch)
-        for(batch in batches) batch.draw(mode,frame,width)
+        val horizon=1-cam.horizon/h
+        glUniform4f(sky,horizon,cam.heading.toFloat(),pitch,squared*squared*pitch)
+        for(batch in batches) batch.draw(mode,frame,width,playfield)
         // Draw the procedural sea and sky last so depth rejects covered fragments.
         glBindVertexArray(0)
-        glUniform1i(mode,0)
-        glDrawArrays(GL_TRIANGLES,0,3)
+        // Above this threshold the backdrop shader emits only the clear colour.
+        if(horizon<1.48f) {
+            glUniform1i(mode,0)
+            glDrawArrays(GL_TRIANGLES,0,3)
+        }
         if(playfield) glDisable(GL_SCISSOR_TEST)
         glInvalidateFramebuffer(GL_FRAMEBUFFER,1,transientBuffers,0)
     }

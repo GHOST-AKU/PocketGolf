@@ -7,6 +7,7 @@ import android.opengl.EGLConfig
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
+import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -23,12 +24,11 @@ import java.util.concurrent.atomic.AtomicReference
 internal fun courseSurface(hole:Hole,playfield:Boolean=false):CourseLink? {
     val view=LocalView.current
     val supported=remember(view) {
-        view.isHardwareAccelerated &&
-            view.context.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion>=0x30000
+        view.context.getSystemService(ActivityManager::class.java).deviceConfigurationInfo.reqGlEsVersion>=0x30000
     }
-    if(!supported) return null
+    if(view.isAttachedToWindow && !view.isHardwareAccelerated) return null
     return key(hole.site) {
-        val link=remember { CourseLink(hole,playfield) }
+        val link=remember { CourseLink(hole,playfield,supported) }
         AndroidView(modifier=Modifier.fillMaxSize(),factory={ context ->
             TextureView(context).apply { surfaceTextureListener=link }
         })
@@ -36,7 +36,7 @@ internal fun courseSurface(hole:Hole,playfield:Boolean=false):CourseLink? {
     }
 }
 
-internal class CourseLink(private val hole:Hole,private val playfield:Boolean):TextureView.SurfaceTextureListener {
+internal class CourseLink(private val hole:Hole,private val playfield:Boolean,private val supported:Boolean):TextureView.SurfaceTextureListener {
     private var worker:RenderWorker?=null
     private var ready by mutableStateOf(false)
     private var failed by mutableStateOf(false)
@@ -67,7 +67,7 @@ internal class CourseLink(private val hole:Hole,private val playfield:Boolean):T
         val (w,h)=bufferSize(texture,width,height)
         val renderer=RenderWorker(texture,hole,playfield,w,h)
         worker=renderer
-        renderer.start {
+        renderer.start(supported) {
             if(renderer===worker) failed=true
         }
         latest?.let(renderer::request)
@@ -101,10 +101,13 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
     private var gl:GolfGL?=null
     private lateinit var fallback:()->Unit
 
-    fun start(onFailure:()->Unit) {
+    private var software:Surface?=null
+    private var terrain:Terrain?=null
+    fun start(supported:Boolean,onFailure:()->Unit) {
         fallback=onFailure
         handler.post {
             if(closed) return@post
+            if(!supported) { useCanvas(); return@post }
             try {
                 display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
                 check(eglInitialize(display,null,0,null,0))
@@ -121,12 +124,46 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
                 // The mutable Canvas objects in this copy never cross threads.
                 val data=Terrain.render(hole).uploadData()
                 try { if(!closed) gl=GolfGL(data) } finally { data.atlas.recycle() }
-            } catch(e:RuntimeException) { fail(e) }
+            } catch(e:RuntimeException) { useCanvas(e) }
         }
     }
-    private fun fail(e:RuntimeException) {
-        Log.w("Bay-GL","Switching to Canvas",e)
+    private fun releaseGL() {
         gl=null
+        if(display==EGL_NO_DISPLAY) return
+        eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
+        if(surface!=EGL_NO_SURFACE) eglDestroySurface(display,surface)
+        if(context!=EGL_NO_CONTEXT) eglDestroyContext(display,context)
+        eglTerminate(display)
+        eglReleaseThread()
+        display=EGL_NO_DISPLAY
+    }
+
+    // Devices without ES 3 can use the existing depth rasterizer. Keep both
+    // the triangle loop and the buffer upload off the input thread.
+    private fun useCanvas(cause:RuntimeException?=null) {
+        if(cause!=null) Log.w("Bay-GL","Switching to worker Canvas",cause)
+        releaseGL()
+        if(closed) return
+        try {
+            terrain=Terrain.render(hole)
+            software=Surface(texture)
+        } catch(e:RuntimeException) { fail(e) }
+    }
+    private fun drawCanvas(frame:ViewFrame) {
+        val target=software ?: return
+        try {
+            val c=target.lockCanvas(null)
+            try {
+                val (camera,w,h)=frame
+                c.scale(c.width/w,c.height/h)
+                terrain?.draw(c,camera,w,h)
+            } finally { target.unlockCanvasAndPost(c) }
+        } catch(e:RuntimeException) { fail(e) }
+    }
+    private fun fail(e:RuntimeException) {
+        Log.w("Bay-GL","Texture unavailable",e)
+        software?.release()
+        software=null
         main.post { fallback() }
     }
     fun resize(w:Int,h:Int,last:ViewFrame?) {
@@ -147,8 +184,11 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
                 try {
                     renderer.render(frame,width,height,playfield)
                     check(eglSwapBuffers(display,surface))
-                } catch(e:RuntimeException) { fail(e) }
-            }
+                } catch(e:RuntimeException) {
+                    useCanvas(e)
+                    if(!closed) drawCanvas(frame)
+                }
+            } else if(!closed && frame!=null) drawCanvas(frame)
             scheduled.set(false)
             if(pending.get()!=null) schedule()
         }
@@ -156,13 +196,9 @@ private class RenderWorker(val texture:SurfaceTexture,private val hole:Hole,
     fun stop() {
         closed=true
         handler.post {
-            if(display!=EGL_NO_DISPLAY) {
-                eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT)
-                if(surface!=EGL_NO_SURFACE) eglDestroySurface(display,surface)
-                if(context!=EGL_NO_CONTEXT) eglDestroyContext(display,context)
-                eglTerminate(display)
-                eglReleaseThread()
-            }
+            releaseGL()
+            software?.release()
+            terrain=null
             texture.release()
             thread.quitSafely()
         }

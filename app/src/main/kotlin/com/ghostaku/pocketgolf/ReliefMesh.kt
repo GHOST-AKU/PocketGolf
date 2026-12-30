@@ -16,19 +16,18 @@ internal class ReliefMesh(hole:Hole) {
     private val ny=ceil(nx*(hole.length+2*hole.margin)/(2*hole.width)).toInt()
     private val stride=nx+1
     private val size=stride*(ny+1)
-    private val points=Array(size) { i ->
-        val x=hole.width*(2.0*(i%stride)/nx-1)
-        val y=(i/stride)*(hole.length+2*hole.margin)/ny-hole.margin
-        V(x,y,hole.height(x,y))
-    }
     private val xy=FloatArray(2*size)
     private val indices=ShortArray(nx*ny*6)
     private val shades=IntArray(size)
     private val ink=Paint()
-    private val lines:List<V>
     private val screen:FloatArray
 
     init {
+        val points=Array(size) { i ->
+            val x=hole.width*(2.0*(i%stride)/nx-1)
+            val y=(i/stride)*(hole.length+2*hole.margin)/ny-hole.margin
+            V(x,y,hole.height(x,y))
+        }
         val iso=mutableListOf<V>()
         val step=when {
             hole.length<50 -> .32
@@ -68,29 +67,28 @@ internal class ReliefMesh(hole:Hole) {
                 triangle(s+3,k+stride,k+1,k+stride+1)
             }
         }
-        lines=iso
-        screen=FloatArray(2*lines.size)
+        screen=FloatArray(2*iso.size)
+        fun store(points:List<V>,buffer:FloatArray) {
+            for(i in points.indices) {
+                buffer[i*2]=points[i].x.toFloat()
+                buffer[i*2+1]=points[i].y.toFloat()
+            }
+        }
+        store(points.asList(),xy)
+        store(iso,screen)
     }
 
-    fun draw(c:Canvas,cam:MapCamera) {
-        if(cam.scale>42) return
+    fun draw(c:Canvas,scale:Float) {
+        if(scale>42) return
         // drawVertices is accelerated on Android 10+. Older devices retain contours.
         if(!c.isHardwareAccelerated || Build.VERSION.SDK_INT>=29) {
-            for(k in points.indices) {
-                xy[k*2]=cam.x(points[k])
-                xy[k*2+1]=cam.y(points[k])
-            }
             ink.color=-1
             c.drawVertices(Canvas.VertexMode.TRIANGLES,xy.size,xy,0,null,0,
                 shades,0,indices,0,indices.size,ink)
         }
-        if(lines.isEmpty()) return
-        for(k in lines.indices) {
-            screen[k*2]=cam.x(lines[k])
-            screen[k*2+1]=cam.y(lines[k])
-        }
+        if(screen.isEmpty()) return
         ink.color=0x32155139
-        ink.strokeWidth=.78f
+        ink.strokeWidth=.78f/scale
         ink.isAntiAlias=true
         c.drawLines(screen,ink)
     }

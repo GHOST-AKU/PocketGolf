@@ -157,9 +157,7 @@ internal fun Bag(a:MainActivity,r:Round) {
     Sheet("球包   /   距旗 "+fmt("%.1f m",r.distance()),a::cancel) {
         Pages(index,Club.entries.size,{index=it}) { i ->
             val club=Club.entries[i]
-            val sample=remember(club,r,a.aim) {
-                SimulationCore.shoot(r,SwingResult(true,1.0,club.reference),a.aim,true,club)
-            }
+            val sample=forecast(r,club) { a.aim to club.reference }
             Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                 Label(club.code+"   "+club.label,36,Primary,-1.6f,FontWeight.Bold)
                 Label("参考 ${club.metres} m   /   仰角 ${club.loft.roundToInt()}°"+if (club==suggested) "   /   推荐" else "",14,Accent)
@@ -167,9 +165,14 @@ internal fun Bag(a:MainActivity,r:Round) {
                 ClubArt(club)
                 Spacer(Modifier.height(8.dp))
                 Label(club.lesson,15,Muted)
-                Profile(sample,r.hole())
-                Label(fmt("当前瞄准   %.1f m    ·    %s",sample.distance(),sample.lie.label),16,
-                    if (sample.lie.penalty) Color(0xffbe351c) else Primary,weight=FontWeight.Bold)
+                if(sample==null) {
+                    Spacer(Modifier.height(102.dp))
+                    Label("计算落点…",16,Muted)
+                } else {
+                    Profile(sample,r.hole())
+                    Label(fmt("当前瞄准   %.1f m    ·    %s",sample.distance(),sample.lie.label),16,
+                        if (sample.lie.penalty) Color(0xffbe351c) else Primary,weight=FontWeight.Bold)
+                }
                 Label(fmt("按 %.0f%% 虚拟初速估算",100*club.reference),13,Muted)
             }
         }
@@ -184,11 +187,10 @@ internal fun Bag(a:MainActivity,r:Round) {
 internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back:()->Unit) {
     var compare by remember { mutableStateOf(false) }
     var angled by remember { mutableStateOf(false) }
-    val tilt by animateFloatAsState(if(angled) 1f else 0f,tween(if(a.reduced) 0 else 680),label="guide tilt")
     Sheet("潮汐湾   /   18 洞    PAR ${Bay.par}",back) {
         Pages(index,Bay.holes.size,select) { i ->
             val hole=Bay.holes[i]
-            val art=remember(i) { Terrain.render(hole) }
+            val art=preparedTerrain(hole)
             val section=remember(i) { CourseSection(hole) }
             var station by remember(i) { mutableIntStateOf(-1) }
             val span by animateFloatAsState(if(compare) 560f else lensFor(hole.length).toFloat(),
@@ -200,7 +202,11 @@ internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back
                 CourseCharacter(hole)
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().height(338.dp)) {
-                    val surface=courseSurface(hole)
+                    var warmed by remember(i) { mutableStateOf(false) }
+                    if(angled && !warmed) SideEffect { warmed=true }
+                    val surface=if(warmed || angled) courseSurface(hole) else null
+                    val tilt by animateFloatAsState(if(angled && surface?.loading!=true) 1f else 0f,
+                        tween(if(a.reduced) 0 else 680),label="guide tilt")
                     Canvas(Modifier.fillMaxSize().clickable { angled=!angled }) {
                         drawIntoCanvas {
                             val c=it.nativeCanvas
@@ -212,7 +218,7 @@ internal fun HoleDetail(a:MainActivity,r:Round,index:Int,select:(Int)->Unit,back
                             val ready=surface?.display(cam,w,h)==true
                             c.withScale(density,density) {
                                 c.withClip(0f,0f,w,h) {
-                                    if(cam.pitch==0.0 || !ready) art.draw(this,cam,w,h)
+                                    if(cam.pitch==0.0 || !ready) art?.draw(this,cam,w,h)
                                     c.ruler(w*.25f,h-18f,cam.scale)
                                     c.ball(cam.x(plan.eye),cam.y(plan.eye),8f)
                                     c.pin(cam.x(hole.world(hole.cup)),cam.y(hole.world(hole.cup)),false,0f,4f)

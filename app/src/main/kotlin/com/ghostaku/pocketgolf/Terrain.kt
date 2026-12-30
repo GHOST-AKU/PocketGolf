@@ -24,6 +24,12 @@ internal const val LIME = 0xffd6ff49
 /** Crisp paths in all camera positions. Cache geometry in metres, never magnified pixels. */
 private class Draped(points:List<V>,val fill:Long,val border:Long=0L,val metres:Float=0f) {
     val shape=Path().apply { contour(points) }
+    private val box=RectF().also {
+        shape.computeBounds(it,true)
+        it.inset(-metres,-metres)
+    }
+    fun visible(clip:Rect)=box.left<=clip.right && box.top<=clip.bottom &&
+        box.right>=clip.left && box.bottom>=clip.top
 }
 
 internal fun Path.project(points:List<V>,camera:MapCamera,close:Boolean=true) {
@@ -41,19 +47,23 @@ internal fun Path.appendProjected(points:List<V>,camera:MapCamera,close:Boolean=
     if(close) close()
 }
 
-private data class LandColor(val rough:Long,val fringe:Long,val light:Long,val dark:Long)
+private data class LandColor(val rough:Long,val fringe:Long,val light:Long,val dark:Long,val sea:Long)
 private fun palette(site:Site)=when(site) {
-    Site.TIDE,Site.CRESCENT,Site.REEFS -> LandColor(0xff0ac778,0xff53e939,0xffb1fa46,0xff94f143)
-    Site.PINES,Site.MILL -> LandColor(0xff00ad65,0xff49db55,0xff9ef548,0xff81ee45)
-    Site.GROVE -> LandColor(0xff20c96a,0xff92e534,0xffc6fa49,0xffacf33c)
-    Site.ISLE,Site.MIRROR -> LandColor(0xff11ca83,0xff5ee949,0xffacfa46,0xff8af139)
-    Site.SHELL,Site.SPIT,Site.SALT -> LandColor(0xff68d582,0xff7dec38,0xffc2f547,0xffabf338)
-    Site.CLIFF,Site.BEACON -> LandColor(0xff00b790,0xff39df6d,0xff9af349,0xff78eb49)
-    else -> LandColor(0xff10cb81,0xff64ee58,0xffb5fa54,0xff96f246)
+    Site.TIDE,Site.CRESCENT,Site.REEFS -> LandColor(0xff0ac778,0xff53e939,0xffb1fa46,0xff94f143,0xff009c6a)
+    Site.PINES,Site.MILL -> LandColor(0xff00ad65,0xff49db55,0xff9ef548,0xff81ee45,0xff007950)
+    Site.GROVE -> LandColor(0xff20c96a,0xff92e534,0xffc6fa49,0xffacf33c,0xff009554)
+    Site.ISLE,Site.MIRROR -> LandColor(0xff11ca83,0xff5ee949,0xffacfa46,0xff8af139,0xff00996a)
+    Site.SHELL,Site.SPIT,Site.SALT -> LandColor(0xff68d582,0xff7dec38,0xffc2f547,0xffabf338,0xff05a9ed)
+    Site.CLIFF,Site.BEACON -> LandColor(0xff00b790,0xff39df6d,0xff9af349,0xff78eb49,0xff086cdd)
+    else -> LandColor(0xff10cb81,0xff64ee58,0xffb5fa54,0xff96f246,0xff079eef)
 }
 
 class Terrain private constructor(private val hole:Hole) {
-    companion object { fun render(h:Hole)=Terrain(h) }
+    companion object {
+        fun render(h:Hole)=Terrain(h)
+        // Called by a worker. Publish only once the vector plan is ready.
+        internal fun plan(h:Hole)=Terrain(h).apply { coast; mesh }
+    }
 
     private val mesh by lazy(LazyThreadSafetyMode.NONE) { ReliefMesh(hole) }
     private val color=palette(hole.site)
@@ -63,6 +73,7 @@ class Terrain private constructor(private val hole:Hole) {
     private val values=FloatArray(9)
     private val bounds=RectF((-block.half).toFloat(),(-block.back).toFloat(),
         block.half.toFloat(),block.top.toFloat())
+    internal val putting=GreenOverlay(hole)
     private val turf=ArrayList<Draped>()
     private val onTop=ArrayList<Draped>()
     private val props=Props(hole)
@@ -71,6 +82,73 @@ class Terrain private constructor(private val hole:Hole) {
     private val flags=mutableListOf<V>()
     private val u=(hole.length/235).coerceIn(.13,1.0)
     private fun ground(x:Double,y:Double)=V(x,y)
+
+    // The decorative coastline belongs to the overhead plan only. Keep
+    // the vertical cut, atlas bounds and playable white stakes independent.
+    private val coast by lazy(LazyThreadSafetyMode.NONE) {
+        val edge=hole.width
+        val beach=when(hole.site) {
+            Site.CLIFF,Site.BEACON -> 0xff304c52
+            Site.SHELL,Site.SPIT,Site.SALT,Site.LOCK,Site.CLUB,Site.RETURN,Site.SAIL,Site.CURRENT -> 0xffffe197
+            else -> color.sea
+        }
+        val bottom=-hole.margin
+        val top=hole.length+hole.margin
+        // The white stakes still mark the rules boundary. Extend the earth
+        // past it into an irregular headland, with an open sea on the lee side.
+        val startY=bottom+edge*.12
+        val endY=top-edge*.12
+        val phase=hole.site.ordinal*2.37
+        fun shoreline(side:Int,y:Double):Double {
+            val wave=sin(.042*y+phase)+.56*sin(.119*y-phase)+.26*cos(.207*y)
+            val reach=when(hole.site) {
+                Site.CLIFF,Site.BEACON,Site.SAIL -> if(side<0) 1.6 else .04
+                Site.RETURN,Site.CLUB -> if(side<0) .04 else 1.52
+                Site.SPIT -> .02+.085*sin(phase+y*.021)*side
+                Site.CURRENT -> .46+.42*cos(y*.026)*side
+                Site.SALT,Site.LOCK -> if(side<0) .34 else .08
+                Site.SHELL -> .07
+                else -> .48
+            }
+            return side*edge*(1.0+max(.015,.13+reach+wave*.092))
+        }
+        fun coast(sign:Int)=List(97) {
+            val y=startY+it*(endY-startY)/96
+            ground(shoreline(sign,y),y)
+        }
+        fun cape(sign:Int):List<V> {
+            val y=if(sign==1) endY else startY
+            val x0=shoreline(-sign,y)
+            val x1=shoreline(sign,y)
+            return List(47) {
+                val a=(it+1)*PI/48
+                val x=(x0+x1)*.5+(x0-x1)*.5*cos(a)
+                val tip=(.86+.12*sin(a*4+phase)+.09*cos(a*7))*edge
+                ground(x,y+sign*tip*sin(a))
+            }
+        }
+        // Exposed hazards cut into the coast. The spit has water on both
+        // flanks, the cliff has a single deep bay on the eastern side.
+        val inlets=if(hole.site==Site.CLIFF || hole.site==Site.SPIT) hole.lakes else emptyList()
+        fun headland(sign:Int):List<V> {
+            val shore=coast(sign)
+            val inlet=inlets.firstOrNull { sign*it.x>0 } ?: return shore
+            val rim=List(97) { i ->
+                val angle=if(sign>0) (96-i)*PI/48 else (i-48)*PI/48
+                inlet.point(angle)
+            }.filter { sign*it.x<sign*shoreline(sign,it.y) }
+            if(rim.isEmpty()) return shore
+            return shore.takeWhile { it.y<rim.first().y }+rim+shore.dropWhile { it.y<=rim.last().y }
+        }
+        val perimeter=headland(-1)+cape(1)+headland(1).asReversed()+cape(-1)
+        buildList {
+            if(beach!=color.sea) {
+                add(Draped(perimeter,beach,0xff12bafa,(31*u).toFloat()))
+                add(Draped(perimeter,beach,0xff7defff,(17*u).toFloat()))
+            }
+            add(Draped(perimeter,color.rough,beach,if(beach==color.sea) 0f else (8*u).toFloat()))
+        }
+    }
 
     init {
         val edge=hole.width
@@ -140,7 +218,11 @@ class Terrain private constructor(private val hole:Hole) {
     // A changing camera always reprojects the original metre geometry.
     @RequiresApi(29)
     private class Still {
-        val node=RenderNode("Pocket Golf terrain")
+        val node=RenderNode("Pocket Golf terrain").apply {
+            // Retain rasterized pixels, not just commands for hundreds of paths.
+            setUseCompositingLayer(true,null)
+        }
+        var density=0f
         var camera:MapCamera?=null
         var width=0f
         var height=0f
@@ -150,6 +232,16 @@ class Terrain private constructor(private val hole:Hole) {
     }.uploadData()
 
     // Dash phase changes every frame but the topographic line usually does not.
+    private var walk:List<V>?=null
+    private var lengths=DoubleArray(0)
+    internal fun segments(route:List<V>):DoubleArray {
+        if(walk!==route) {
+            walk=route
+            lengths=DoubleArray(max(0,route.size-1)) { (route[it+1]-route[it]).length() }
+        }
+        return lengths
+    }
+
     private val dashed=Path()
     private var pathShot:Shot?=null
     private var pathCamera:MapCamera?=null
@@ -172,6 +264,7 @@ class Terrain private constructor(private val hole:Hole) {
         return dashed
     }
 
+    private var lastPlan:MapCamera?=null
     private var still:Still?=null
     private val scene by lazy(LazyThreadSafetyMode.NONE) {
         PerspectiveScene(hole) { canvas,cam,width,height ->
@@ -179,31 +272,48 @@ class Terrain private constructor(private val hole:Hole) {
         }
     }
 
-    internal fun draw(c:Canvas,camera:MapCamera,w:Float,h:Float,stationary:Boolean=false) {
+    internal fun draw(c:Canvas,camera:MapCamera,w:Float,h:Float,stationary:Boolean=false,density:Float=0f) {
         if(camera.pitch>0) {
             scene.draw(c,camera,w,h,h<1.6f*w)
             return
         }
-        if(stationary && c.isHardwareAccelerated && Build.VERSION.SDK_INT>=29) {
+        // Reuse a fixed camera even during ball movement. A pan or zoom
+        // renders directly until two successive frames agree again.
+        val fixed=density>0f && (stationary || lastPlan==camera)
+        lastPlan=camera
+        if(fixed && c.isHardwareAccelerated && Build.VERSION.SDK_INT>=29) {
             val layer=still ?: Still().also { still=it }
             val node=layer.node
-            if(camera!=layer.camera || w!=layer.width || h!=layer.height || !node.hasDisplayList()) {
-                node.setPosition(0,0,ceil(w).toInt(),ceil(h).toInt())
+            if(camera!=layer.camera || w!=layer.width || h!=layer.height || density!=layer.density || !node.hasDisplayList()) {
+                // Store only the window exposed by the curved paper mask.
+                // Match the physical screen pixel grid even at fractional density.
+                val top=floor(h*density*.20f).toInt()
+                node.setPosition(0,top,ceil(w*density).toInt(),ceil(h*density*.84f).toInt())
                 val recording=node.beginRecording()
-                try { render(recording,camera,w,h) } finally { node.endRecording() }
+                try {
+                    recording.translate(0f,-top.toFloat())
+                    recording.scale(density,density)
+                    render(recording,camera,w,h)
+                } finally { node.endRecording() }
+                layer.density=density
                 layer.camera=camera
                 layer.width=w
                 layer.height=h
             }
-            c.drawRenderNode(node)
+            c.withSave {
+                scale(1f/density,1f/density)
+                drawRenderNode(node)
+            }
         } else render(c,camera,w,h)
     }
 
     // Every path is in metres. Apply one affine transform per layer instead
     // of projecting and allocating thousands of points while panning.
+    private val clip=Rect()
     private fun layers(c:Canvas,items:List<Draped>) {
         for(i in items.indices) {
             val v=items[i]
+            if(!v.visible(clip)) continue
             if(v.metres>0f) {
                 stroke.color=v.border.toInt()
                 stroke.strokeWidth=v.metres
@@ -221,18 +331,27 @@ class Terrain private constructor(private val hole:Hole) {
         values[3]=-sin; values[4]=-cos; values[5]=camera.y(0.0,0.0,0.0)
         values[8]=1f
         worldToCanvas.setValues(values)
-        c.drawColor(if(diffuse) color.rough.toInt() else 0xffd9f2f2.toInt())
         c.withSave {
             concat(worldToCanvas)
-            clipRect(bounds)
-            drawColor(color.rough.toInt())
+            getClipBounds(clip)
+            // The wavy side edges never enter the stakes, except at open
+            // bays. Skip the whole coastline when it cannot enter the view.
+            val inland=hole.site!=Site.SPIT && hole.site!=Site.CLIFF &&
+                clip.left>=-hole.width && clip.right<=hole.width &&
+                clip.top>=-hole.margin+.12*hole.width &&
+                clip.bottom<=hole.length+hole.margin-.12*hole.width
+            if(diffuse || inland) {
+                drawColor(color.rough.toInt())
+                if(diffuse) clipRect(bounds)
+            } else {
+                drawColor(color.sea.toInt())
+                ink.bay(this,camera.scale,clip)
+                layers(this,coast)
+                clipPath(coast.last().shape)
+            }
             layers(this,turf)
-        }
-        if(!diffuse) mesh.draw(c,camera)
-        c.withSave {
-            concat(worldToCanvas)
-            clipRect(bounds)
-            ink.draw(this,camera.scale,diffuse)
+            if(!diffuse) mesh.draw(this,camera.scale)
+            ink.draw(this,camera.scale,diffuse,clip)
             layers(this,onTop)
         }
         fill.color=WHITE.toInt()

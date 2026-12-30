@@ -1,12 +1,14 @@
 # Pocket Golf
 
-Pocket Golf 0.10.3 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
+Pocket Golf 0.10.4 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
 
 3D 视图使用 OpenGL ES 3.0，按当前球洞生成地形、建筑、树林与地表纹理。APK 无需携带 Godot 引擎和整套预生成场景。俯视图、文字和球仍以屏幕原始分辨率绘制。
 
-Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。同包名、同签名的 0.8、0.10.1 和 0.10.2 可直接覆盖升级。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。同包名、同签名的 0.8、0.10.1、0.10.2 和 0.10.3 可直接覆盖升级。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
 
 ## 地图剖面和水岸
+
+0.10.4 在俯视图中恢复了 0.10.2 的海岸、沙滩和外海，保留 0.10.3 的水体、沙坑和 3D 地层剖面。白桩仍标明场地边界，桩外的海岸只用于展示。地图恢复不影响球位判定、球路模拟或步数结算。
 
 切到「箱庭」后横拖环视。球场四边直接露出草根、表土、沉积层和基岩，剖底保持水平。水面单独按每座湖的水位切出，岛岸与外岸各有自己的浅水带。木桥架在水面上方。沙坑的草唇、较陡的迎旗坡与较浅的坑底都参与高程计算。相同的湖岸和沙坑轮廓也用于俯视图、判定球位和计算路线。
 
@@ -15,6 +17,8 @@ Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocket
 ## 选择机位
 
 点球场右上角的「电影」可直接选镜头。球后从击球处看向旗位，追球沿球路向前跟进，箱庭保留整个球道的斜向视野，侧看便于比较弹道高度，俯视锁定垂直视图，电影会根据越水、碰撞和落点运镜。飞行中也能切换。选择会保存在本机，回到下一杆时先展开俯视瞄准图。
+
+俯视进入球洞时先准备二维地图。选择 3D 或准备需要自动运镜的击球时才创建三维场景，首次切换会等首帧就绪。Android 10 及以上在硬件加速下按屏幕像素缓存固定视角的球场，镜头变化时按米制坐标重绘。瞄准和步行提示闪动两轮后静止。球路预测、出杆模拟和步行路线改由后台线程计算。
 
 移动端 3D 缓冲区宽度最高 900 像素。GPU 按镜头裁掉不可见地块，依实际渲染像素选近远网格，岸边和沙坑沿保持细节。主球场裁掉界面遮住的上下区域，先画地形，再利用深度测试跳过被遮住的海天像素。帧率和功耗取决于设备，需要在手机上测量。旧版 [Godot 实验分支](https://github.com/GHOST-AKU/PocketGolf/tree/feature/0.10.1-godot) 保留了原有实现。
 
