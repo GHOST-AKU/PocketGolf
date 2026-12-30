@@ -6,3 +6,11 @@ local.properties
 *.iml
 *.jks
 *.keystore
+
+# Local Swift Package Manager and Xcode state
+ios/**/.build/
+ios/**/.swiftpm/
+ios/**/xcuserdata/
+ios/**/DerivedData/
+*.xcuserstate
+.DS_Store

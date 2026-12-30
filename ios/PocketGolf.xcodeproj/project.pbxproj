@@ -1,0 +1,553 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B4A000000000000000000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000001 /* Assets.xcassets */; };
+		B4A000000000000000000004 /* Feedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000003 /* Feedback.swift */; };
+		B4A000000000000000000006 /* Game.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000005 /* Game.swift */; };
+		B4A000000000000000000008 /* SwingPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000007 /* SwingPlay.swift */; };
+		B4A00000000000000000000A /* Walking.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000009 /* Walking.swift */; };
+		B4A00000000000000000000D /* MotionInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000000C /* MotionInput.swift */; };
+		B4A000000000000000000010 /* Arrival.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000000F /* Arrival.swift */; };
+		B4A000000000000000000012 /* ClubRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000011 /* ClubRoom.swift */; };
+		B4A000000000000000000014 /* CourseBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000013 /* CourseBook.swift */; };
+		B4A000000000000000000016 /* Design.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000015 /* Design.swift */; };
+		B4A000000000000000000018 /* Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000017 /* Field.swift */; };
+		B4A00000000000000000001A /* Instrument.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000019 /* Instrument.swift */; };
+		B4A00000000000000000001C /* Review.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000001B /* Review.swift */; };
+		B4A00000000000000000001E /* Scorecard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000001D /* Scorecard.swift */; };
+		B4A000000000000000000020 /* StepWallet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000001F /* StepWallet.swift */; };
+		B4A000000000000000000022 /* SwingLesson.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000021 /* SwingLesson.swift */; };
+		B4A000000000000000000025 /* CourseMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000024 /* CourseMap.swift */; };
+		B4A000000000000000000027 /* CourseShaders.metal in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000026 /* CourseShaders.metal */; };
+		B4A000000000000000000029 /* MapInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000028 /* MapInk.swift */; };
+		B4A00000000000000000002B /* MapMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000002A /* MapMarks.swift */; };
+		B4A00000000000000000002D /* MetalWorld.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000002C /* MetalWorld.swift */; };
+		B4A000000000000000000030 /* ace.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000002F /* ace.m4a */; };
+		B4A000000000000000000032 /* birdie.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000031 /* birdie.m4a */; };
+		B4A000000000000000000034 /* lip.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000033 /* lip.m4a */; };
+		B4A000000000000000000036 /* plunk.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B4A000000000000000000035 /* plunk.m4a */; };
+		B4A00000000000000000003B /* PocketGolfApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000003A /* PocketGolfApp.swift */; };
+		B4A00000000000000000003D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B4A00000000000000000003C /* PrivacyInfo.xcprivacy */; };
+		B4A000000000000000000041 /* PocketGolfCore in Frameworks */ = {isa = PBXBuildFile; productRef = B4A000000000000000000040 /* PocketGolfCore */; };
+		B4A000000000000000000044 /* PocketGolfSteps in Frameworks */ = {isa = PBXBuildFile; productRef = B4A000000000000000000043 /* PocketGolfSteps */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B4A000000000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B4A000000000000000000003 /* Feedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feedback.swift; sourceTree = "<group>"; };
+		B4A000000000000000000005 /* Game.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Game.swift; sourceTree = "<group>"; };
+		B4A000000000000000000007 /* SwingPlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingPlay.swift; sourceTree = "<group>"; };
+		B4A000000000000000000009 /* Walking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Walking.swift; sourceTree = "<group>"; };
+		B4A00000000000000000000C /* MotionInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionInput.swift; sourceTree = "<group>"; };
+		B4A00000000000000000000F /* Arrival.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Arrival.swift; sourceTree = "<group>"; };
+		B4A000000000000000000011 /* ClubRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubRoom.swift; sourceTree = "<group>"; };
+		B4A000000000000000000013 /* CourseBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseBook.swift; sourceTree = "<group>"; };
+		B4A000000000000000000015 /* Design.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Design.swift; sourceTree = "<group>"; };
+		B4A000000000000000000017 /* Field.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Field.swift; sourceTree = "<group>"; };
+		B4A000000000000000000019 /* Instrument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Instrument.swift; sourceTree = "<group>"; };
+		B4A00000000000000000001B /* Review.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Review.swift; sourceTree = "<group>"; };
+		B4A00000000000000000001D /* Scorecard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scorecard.swift; sourceTree = "<group>"; };
+		B4A00000000000000000001F /* StepWallet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StepWallet.swift; sourceTree = "<group>"; };
+		B4A000000000000000000021 /* SwingLesson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingLesson.swift; sourceTree = "<group>"; };
+		B4A000000000000000000024 /* CourseMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseMap.swift; sourceTree = "<group>"; };
+		B4A000000000000000000026 /* CourseShaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = CourseShaders.metal; sourceTree = "<group>"; };
+		B4A000000000000000000028 /* MapInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapInk.swift; sourceTree = "<group>"; };
+		B4A00000000000000000002A /* MapMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapMarks.swift; sourceTree = "<group>"; };
+		B4A00000000000000000002C /* MetalWorld.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalWorld.swift; sourceTree = "<group>"; };
+		B4A00000000000000000002F /* ace.m4a */ = {isa = PBXFileReference; lastKnownFileType = audio.m4a; path = ace.m4a; sourceTree = "<group>"; };
+		B4A000000000000000000031 /* birdie.m4a */ = {isa = PBXFileReference; lastKnownFileType = audio.m4a; path = birdie.m4a; sourceTree = "<group>"; };
+		B4A000000000000000000033 /* lip.m4a */ = {isa = PBXFileReference; lastKnownFileType = audio.m4a; path = lip.m4a; sourceTree = "<group>"; };
+		B4A000000000000000000035 /* plunk.m4a */ = {isa = PBXFileReference; lastKnownFileType = audio.m4a; path = plunk.m4a; sourceTree = "<group>"; };
+		B4A000000000000000000038 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B4A000000000000000000039 /* PocketGolf.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PocketGolf.entitlements; sourceTree = "<group>"; };
+		B4A00000000000000000003A /* PocketGolfApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PocketGolfApp.swift; sourceTree = "<group>"; };
+		B4A00000000000000000003C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		B4A000000000000000000045 /* PocketGolf.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PocketGolf.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B4A000000000000000000049 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4A000000000000000000041 /* PocketGolfCore in Frameworks */,
+				B4A000000000000000000044 /* PocketGolfSteps in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B4A00000000000000000000B /* Game */ = {
+			isa = PBXGroup;
+			children = (
+				B4A000000000000000000003 /* Feedback.swift */,
+				B4A000000000000000000005 /* Game.swift */,
+				B4A000000000000000000007 /* SwingPlay.swift */,
+				B4A000000000000000000009 /* Walking.swift */,
+			);
+			path = Game;
+			sourceTree = "<group>";
+		};
+		B4A00000000000000000000E /* Motion */ = {
+			isa = PBXGroup;
+			children = (
+				B4A00000000000000000000C /* MotionInput.swift */,
+			);
+			path = Motion;
+			sourceTree = "<group>";
+		};
+		B4A000000000000000000023 /* Play */ = {
+			isa = PBXGroup;
+			children = (
+				B4A00000000000000000000F /* Arrival.swift */,
+				B4A000000000000000000011 /* ClubRoom.swift */,
+				B4A000000000000000000013 /* CourseBook.swift */,
+				B4A000000000000000000015 /* Design.swift */,
+				B4A000000000000000000017 /* Field.swift */,
+				B4A000000000000000000019 /* Instrument.swift */,
+				B4A00000000000000000001B /* Review.swift */,
+				B4A00000000000000000001D /* Scorecard.swift */,
+				B4A00000000000000000001F /* StepWallet.swift */,
+				B4A000000000000000000021 /* SwingLesson.swift */,
+			);
+			path = Play;
+			sourceTree = "<group>";
+		};
+		B4A00000000000000000002E /* Rendering */ = {
+			isa = PBXGroup;
+			children = (
+				B4A000000000000000000024 /* CourseMap.swift */,
+				B4A000000000000000000026 /* CourseShaders.metal */,
+				B4A000000000000000000028 /* MapInk.swift */,
+				B4A00000000000000000002A /* MapMarks.swift */,
+				B4A00000000000000000002C /* MetalWorld.swift */,
+			);
+			path = Rendering;
+			sourceTree = "<group>";
+		};
+		B4A000000000000000000037 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B4A00000000000000000002F /* ace.m4a */,
+				B4A000000000000000000031 /* birdie.m4a */,
+				B4A000000000000000000033 /* lip.m4a */,
+				B4A000000000000000000035 /* plunk.m4a */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		B4A00000000000000000003E /* PocketGolf */ = {
+			isa = PBXGroup;
+			children = (
+				B4A000000000000000000001 /* Assets.xcassets */,
+				B4A00000000000000000000B /* Game */,
+				B4A00000000000000000000E /* Motion */,
+				B4A000000000000000000023 /* Play */,
+				B4A00000000000000000002E /* Rendering */,
+				B4A000000000000000000037 /* Resources */,
+				B4A000000000000000000038 /* Info.plist */,
+				B4A000000000000000000039 /* PocketGolf.entitlements */,
+				B4A00000000000000000003A /* PocketGolfApp.swift */,
+				B4A00000000000000000003C /* PrivacyInfo.xcprivacy */,
+			);
+			path = PocketGolf;
+			sourceTree = "<group>";
+		};
+		B4A000000000000000000046 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B4A000000000000000000045 /* PocketGolf.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B4A000000000000000000047 /* Sources and Products */ = {
+			isa = PBXGroup;
+			children = (
+				B4A00000000000000000003E /* PocketGolf */,
+				B4A000000000000000000046 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B4A000000000000000000055 /* PocketGolf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B4A000000000000000000054 /* Build configuration list for target PocketGolf */;
+			buildPhases = (
+				B4A000000000000000000048 /* Sources */,
+				B4A000000000000000000049 /* Frameworks */,
+				B4A00000000000000000004A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PocketGolf;
+			packageProductDependencies = (
+				B4A000000000000000000040 /* PocketGolfCore */,
+				B4A000000000000000000043 /* PocketGolfSteps */,
+			);
+			productName = PocketGolf;
+			productReference = B4A000000000000000000045 /* PocketGolf.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B4A000000000000000000056 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					B4A000000000000000000055 = {
+						CreatedOnToolsVersion = 15.0;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = B4A00000000000000000004F /* Build configuration list for project PocketGolf */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = B4A000000000000000000047 /* Sources and Products */;
+			packageReferences = (
+				B4A00000000000000000003F /* XCLocalSwiftPackageReference "PocketGolfCore" */,
+				B4A000000000000000000042 /* XCLocalSwiftPackageReference "PocketGolfSteps" */,
+			);
+			productRefGroup = B4A000000000000000000046 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B4A000000000000000000055 /* PocketGolf */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B4A00000000000000000004A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4A000000000000000000002 /* Assets.xcassets in Resources */,
+				B4A000000000000000000030 /* ace.m4a in Resources */,
+				B4A000000000000000000032 /* birdie.m4a in Resources */,
+				B4A000000000000000000034 /* lip.m4a in Resources */,
+				B4A000000000000000000036 /* plunk.m4a in Resources */,
+				B4A00000000000000000003D /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B4A000000000000000000048 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4A000000000000000000004 /* Feedback.swift in Sources */,
+				B4A000000000000000000006 /* Game.swift in Sources */,
+				B4A000000000000000000008 /* SwingPlay.swift in Sources */,
+				B4A00000000000000000000A /* Walking.swift in Sources */,
+				B4A00000000000000000000D /* MotionInput.swift in Sources */,
+				B4A000000000000000000010 /* Arrival.swift in Sources */,
+				B4A000000000000000000012 /* ClubRoom.swift in Sources */,
+				B4A000000000000000000014 /* CourseBook.swift in Sources */,
+				B4A000000000000000000016 /* Design.swift in Sources */,
+				B4A000000000000000000018 /* Field.swift in Sources */,
+				B4A00000000000000000001A /* Instrument.swift in Sources */,
+				B4A00000000000000000001C /* Review.swift in Sources */,
+				B4A00000000000000000001E /* Scorecard.swift in Sources */,
+				B4A000000000000000000020 /* StepWallet.swift in Sources */,
+				B4A000000000000000000022 /* SwingLesson.swift in Sources */,
+				B4A000000000000000000025 /* CourseMap.swift in Sources */,
+				B4A000000000000000000027 /* CourseShaders.metal in Sources */,
+				B4A000000000000000000029 /* MapInk.swift in Sources */,
+				B4A00000000000000000002B /* MapMarks.swift in Sources */,
+				B4A00000000000000000002D /* MetalWorld.swift in Sources */,
+				B4A00000000000000000003B /* PocketGolfApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B4A00000000000000000004B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B4A00000000000000000004C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = s;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B4A00000000000000000004D /* Debug-Motion */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = "Debug-Motion";
+		};
+		B4A00000000000000000004E /* Release-Motion */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = s;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = "Release-Motion";
+		};
+		B4A000000000000000000050 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PocketGolf/PocketGolf.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketGolf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.10.3;
+				PG_HEALTH_KIT = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ghostaku.pocketgolf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B4A000000000000000000051 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = PocketGolf/PocketGolf.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketGolf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.10.3;
+				PG_HEALTH_KIT = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ghostaku.pocketgolf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		B4A000000000000000000052 /* Debug-Motion */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketGolf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.10.3;
+				PG_HEALTH_KIT = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ghostaku.pocketgolf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = "Debug-Motion";
+		};
+		B4A000000000000000000053 /* Release-Motion */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketGolf/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.10.3;
+				PG_HEALTH_KIT = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ghostaku.pocketgolf;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = "Release-Motion";
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B4A00000000000000000004F /* Build configuration list for project PocketGolf */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4A00000000000000000004B /* Debug */,
+				B4A00000000000000000004C /* Release */,
+				B4A00000000000000000004D /* Debug-Motion */,
+				B4A00000000000000000004E /* Release-Motion */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B4A000000000000000000054 /* Build configuration list for target PocketGolf */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4A000000000000000000050 /* Debug */,
+				B4A000000000000000000051 /* Release */,
+				B4A000000000000000000052 /* Debug-Motion */,
+				B4A000000000000000000053 /* Release-Motion */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		B4A00000000000000000003F /* XCLocalSwiftPackageReference "PocketGolfCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = PocketGolfCore;
+		};
+		B4A000000000000000000042 /* XCLocalSwiftPackageReference "PocketGolfSteps" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = PocketGolfSteps;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B4A000000000000000000040 /* PocketGolfCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B4A00000000000000000003F /* XCLocalSwiftPackageReference "PocketGolfCore" */;
+			productName = PocketGolfCore;
+		};
+		B4A000000000000000000043 /* PocketGolfSteps */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B4A000000000000000000042 /* XCLocalSwiftPackageReference "PocketGolfSteps" */;
+			productName = PocketGolfSteps;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B4A000000000000000000056 /* Project object */;
+}
