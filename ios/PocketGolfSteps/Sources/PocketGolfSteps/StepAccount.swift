@@ -8,7 +8,9 @@ public enum StepSource: String, Codable, Sendable {
     public var available: Bool {
         switch self {
         case .phone: return CMPedometer.isStepCountingAvailable()
-        case .healthKit: return HKHealthStore.isHealthDataAvailable()
+        case .healthKit:
+            let enabled = Bundle.main.object(forInfoDictionaryKey: "PGHealthKitEnabled") as? String
+            return enabled != "NO" && HKHealthStore.isHealthDataAvailable()
         }
     }
 }
@@ -23,6 +25,8 @@ public struct StepBalance: Sendable {
     public let available: Int64
     public let source: StepSource?
     public let lastRead: Date?
+    public let earnedToday: Int64
+    public let spentToday: Int64
     public let status: StepStatus
 }
 
@@ -40,10 +44,13 @@ public actor StepAccount {
         var high: Int64 = 0
         var available: Int64 = 0
         var debits: [UUID: Int64] = [:]
+        var earnedDay: Int64?
+        var spentDay: Int64?
+        var lastSpend: Date?
     }
 
     private let pedometer = CMPedometer()
-    private let health = HKHealthStore()
+    private lazy var health = HKHealthStore()
     private let path: URL
     private var account: Account
     private var revision: UInt64 = 0
@@ -78,8 +85,15 @@ public actor StepAccount {
     }
 
     private func report(_ status: StepStatus) -> StepBalance {
-        StepBalance(available: account.available, source: account.selected,
-                    lastRead: account.lastRead, status: status)
+        let today = now()
+        let calendar = Calendar.current
+        let earned = account.lastRead.map { calendar.isDate($0, inSameDayAs: today) } == true
+        let spent = account.lastSpend.map { calendar.isDate($0, inSameDayAs: today) } == true
+        return StepBalance(available: account.available, source: account.selected,
+                           lastRead: account.lastRead,
+                           earnedToday: earned ? (account.earnedDay ?? 0) : 0,
+                           spentToday: spent ? (account.spentDay ?? 0) : 0,
+                           status: status)
     }
 
     @MainActor private static func foreground() -> Bool {
@@ -169,6 +183,7 @@ public actor StepAccount {
         var next = account
         guard next.available <= Int64.max - credit else { return report(.failed) }
         next.available += credit
+        next.earnedDay = (same ? (account.earnedDay ?? 0) : 0) + credit
         next.day = day
         next.start = start
         next.lastRead = end
@@ -180,6 +195,9 @@ public actor StepAccount {
         return report(credit > 0 ? .credited(credit) : .unchanged)
     }
 
+    /// Read-only reconciliation for a game that closed between intent and arrival.
+    public func paidSteps(for walk: UUID) -> Int64? { account.debits[walk] }
+
     /// The host reuses a walk's stable ID when retrying a debit.
     @discardableResult public func spend(_ steps: Int64, for walk: UUID) throws -> Bool {
         guard steps > 0 else { throw StepAccountError.invalidDebit }
@@ -190,6 +208,10 @@ public actor StepAccount {
         guard account.available >= steps else { return false }
         var next = account
         next.available -= steps
+        let date = now()
+        let same = account.lastSpend.map { Calendar.current.isDate($0, inSameDayAs: date) } == true
+        next.spentDay = (same ? (account.spentDay ?? 0) : 0) + steps
+        next.lastSpend = date
         next.debits[walk] = steps
         try commit(next)
         return true
