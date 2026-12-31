@@ -32,6 +32,27 @@ internal fun StepBalance(a:MainActivity,price:Int) {
             Label("健康步数",23,weight=FontWeight.Bold)
             Action("返回",a::cancel,Primary)
         }
+        val sync=a.steps
+        val current=sync.source
+        // Let players find the offline option before scrolling past the balance.
+        val choices=remember(current,health,account.selected) {
+            sync.sources.filter { it.support()==Support.AVAILABLE || it==current || it.id==account.selected }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+            choices.forEach { s ->
+                val chosen=s==current
+                Column(Modifier.clickable { sync.preview(s) }.padding(vertical=8.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally) {
+                    Label(s.name,15,if(chosen) Accent else Muted,weight=FontWeight.Bold)
+                    Label(if(s.id=="phone") "本机增量" else "今日汇总",12,Muted)
+                    Spacer(Modifier.height(5.dp))
+                    if(chosen) Box(Modifier.width(34.dp).height(3.dp).background(Accent))
+                }
+            }
+        }
+        if(choices.none { it.id=="phone" }) Label("系统未提供手机计步器",13,Muted)
+        if(current?.id=="phone" && health!=HealthState.CONNECT)
+            Label("无需 Google 服务，首次读取只记起点。",13,Muted)
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth(.87f).aspectRatio(1f),contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
@@ -58,23 +79,11 @@ internal fun StepBalance(a:MainActivity,price:Int) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        if (price>0) Label("前往当前球位需要 $price 步",16,weight=FontWeight.Bold)
+        val toTee=a.round?.teeWalk()!=null
+        if (price>0) Label(if(toTee) "前往下一洞发球台需要 $price 步" else "前往当前球位需要 $price 步",16,weight=FontWeight.Bold)
         if (account.syncedMs>0) Label("上次同步  "+Instant.ofEpochMilli(account.syncedMs).atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("MM/dd  HH:mm")),13,Muted)
         Spacer(Modifier.height(14.dp))
-        val sync=a.steps
-        val current=sync.source
-        val choices=remember(current,health,account.selected) {
-            sync.sources.filter { it.support()==Support.AVAILABLE || it==current || it.id==account.selected }
-        }
-        if(choices.size>1) Row(horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-            choices.forEach { s ->
-                Box(Modifier.clickable { sync.preview(s) }.padding(vertical=12.dp)) {
-                    Label(s.name,14,if(s==current) Accent else Muted,weight=FontWeight.Bold)
-                }
-            }
-        } else if(current!=null) Label(current.name,16,Accent,weight=FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
         Label(when(health) {
             HealthState.UNAVAILABLE -> "此来源暂不可用。原余额不变，也可以在球道选择辅助移动。"
             HealthState.INSTALL -> "安装或更新 Health Connect 后可读取今天的步数。"
@@ -106,6 +115,6 @@ internal fun StepBalance(a:MainActivity,price:Int) {
             }
             Action("步数与隐私",a::privacy,Muted,14)
         }
-        if(price>0 && price<=balance) Action("回球道使用 $price 步",a::cancel,Primary)
+        if(price>0 && price<=balance) Action(if(toTee) "返回球场" else "回球道使用 $price 步",a::cancel,Primary)
     }
 }

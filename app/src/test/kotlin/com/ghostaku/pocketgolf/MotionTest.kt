@@ -147,6 +147,8 @@ class MotionTest : CanvasTest() {
                 assertEquals(count,round!!.steps)
                 assertFalse(round!!.touched || round!!.assisted)
                 tap(.5f)
+                waitUntil { panel==Panel.TRANSFER }
+                crossToTee(round!!.teeWalk()!!,false)
                 waitUntil { round?.holeIndex==1 }
                 play(39)
                 guide()

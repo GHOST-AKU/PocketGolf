@@ -20,35 +20,9 @@ import androidx.core.graphics.withSave
 import golf.*
 import kotlin.math.*
 
-// The placement anchors set the centre and bearing only. Every feature
-// uses the same map units per metre, including the 30 m opening hole.
-private const val ATLAS_SCALE=.205f
-private class Bearing(val x:Int,val y:Int,val endX:Int,val endY:Int)
-private class Stretch(b:Bearing,h:Hole) {
-    val length=h.length.toFloat()*ATLAS_SCALE
-    private val factor=length/hypot((b.endX-b.x).toFloat(),(b.endY-b.y).toFloat())
-    val dx=(b.endX-b.x)*factor
-    val dy=(b.endY-b.y)*factor
-    val x=(b.x+b.endX-dx)/2
-    val y=(b.y+b.endY-dy)/2
-    val endX=x+dx
-    val endY=y+dy
-    fun distance(px:Float,py:Float):Float {
-        val t=(((px-x)*dx+(py-y)*dy)/(length*length)).coerceIn(0f,1f)
-        return hypot(px-x-t*dx,py-y-t*dy)
-    }
-}
+private val layout=bayLayout
 
-private val layout=listOf(
-    Bearing(164,219,118,207),Bearing(91,196,55,122),Bearing(62,95,145,35),
-    Bearing(175,36,276,37),Bearing(304,53,330,128),Bearing(325,155,290,199),
-    Bearing(257,184,259,79),Bearing(230,81,130,108),Bearing(132,136,212,201),
-    Bearing(144,260,58,289),Bearing(50,318,75,420),Bearing(94,441,146,453),
-    Bearing(173,450,273,450),Bearing(300,431,332,361),Bearing(329,332,236,258),
-    Bearing(207,268,169,309),Bearing(137,313,126,407),Bearing(155,411,254,329)
-).mapIndexed { i,b -> Stretch(b,Bay.holes[i]) }
-
-private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
+internal fun MapCanvas.drawAtlas(selected:Int,r:Round,detail:Boolean=false) {
     drawRect(0f,0f,380f,480f,paint(0xff167bff))
     val coast=path("M40 0 Q19 47 35 71 Q42 88 23 122 Q16 146 44 180 Q79 233 31 263 Q1 296 21 348 Q32 372 28 388 Q25 440 74 480 H317 Q296 461 342 417 Q368 396 361 352 Q351 325 365 287 Q374 249 340 224 Q314 207 354 168 Q380 121 351 73 Q343 58 339 0Z")
     for ((color,width) in listOf(0xff27bffcL to 14f,0xffffefa6L to 6f)) drawPath(coast,paint(color,width))
@@ -70,8 +44,8 @@ private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
         val path=Path().apply {
             moveTo(194f,233f)
             for ((i,s) in layout.withIndex()) {
-                if(i==9) lineTo(194f,233f)
-                lineTo(s.x.toFloat(),s.y.toFloat())
+                if(i==0) lineTo(s.x,s.y)
+                else for(point in teeWalks[i-1].points) lineTo(point.x,point.y)
                 lineTo(s.endX.toFloat(),s.endY.toFloat())
             }
             lineTo(194f,233f)
@@ -144,6 +118,7 @@ private fun MapCanvas.drawAtlas(selected:Int,r:Round) {
             }
         }
     }
+    if(detail) return
     // 100 m bar in the central gap.
     val bar=paint(INK).apply { textSize=10f; typeface=Typeface.DEFAULT_BOLD }
     drawRoundRect(32f,222f,112f,243f,7f,7f,paint(0xedfffef6))
@@ -217,6 +192,10 @@ internal fun Atlas(a:MainActivity,r:Round) {
                 Label(h.district+"   ·   PAR ${h.par}   ·   ${h.length.toInt()} m",14,Muted)
             }
             Action("下洞 ›",{selected=(selected+1)%18})
+        }
+        if(!a.single && selected<teeWalks.size) {
+            val route=teeWalks[selected]
+            Label(fmt("至第 %02d 洞发球台   %.0f m   ·   %d 步",route.to+1,route.metres,route.steps),14,Primary)
         }
         CourseCharacter(h)
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=5.dp),

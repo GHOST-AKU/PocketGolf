@@ -13,7 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal const val healthMessage="仅在前台读取一个来源的步数，每步折合 0.65 米。点击前往球位才扣步，余额跨天、跨局保留。"
+internal const val healthMessage="仅在前台读取一个来源的步数，每步折合 0.65 米。确认前往球位或下一洞发球台才扣步，余额跨天、跨局保留。"
 
 class HealthPrivacyActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {

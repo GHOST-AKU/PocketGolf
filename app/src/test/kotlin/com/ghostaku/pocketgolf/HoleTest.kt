@@ -104,6 +104,8 @@ class HoleTest : CanvasTest() {
                 assertEquals(0,round!!.steps)
                 assertTrue(round!!.assisted)
                 tap(.5f)
+                waitUntil { panel==Panel.TRANSFER }
+                crossToTee(round!!.teeWalk()!!,true)
                 waitUntil { round!!.shots == 0 }
             }
         }

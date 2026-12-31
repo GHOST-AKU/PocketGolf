@@ -82,6 +82,8 @@ class BayTest : CanvasTest() {
                     assertEquals(i+1,round!!.scores().size)
                     capture("bay-score-$i")
                     tap(.5f)
+                    waitUntil { panel==Panel.TRANSFER }
+                    crossToTee(round!!.teeWalk()!!,true)
                     waitUntil { round!!.stage==Stage.PLAY }
                 }
                 assertEquals(3,round!!.holeIndex)

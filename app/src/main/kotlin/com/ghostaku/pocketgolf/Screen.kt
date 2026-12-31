@@ -391,7 +391,7 @@ private fun BoxScope.Finish(a: MainActivity,r: Round,h: Dp) {
         !won -> "查看下一杆"
         a.single -> "重打本洞"
         last -> "再打 18 洞"
-        else -> "下一洞  ·  "+Bay.holes[r.holeIndex+1].name
+        else -> "查看转场路线  ·  ${r.teeWalk()?.steps} 步  ›"
     }
     HitTarget(0.dp,next,a::action)
     CenterAt(h*(if(won) .264f else .205f)) {
@@ -540,6 +540,7 @@ fun PocketGolf(a: MainActivity) {
         }
     }
     val dragInput = Modifier.pointerInput(mode,r.stage,target,angled) {
+            if(mode!=Panel.MAP && mode!=Panel.TOUCH) return@pointerInput
             if(angled && mode==Panel.MAP && r.stage==Stage.PLAY) {
                 awaitEachGesture {
                     val first=awaitFirstDown(requireUnconsumed=false)
@@ -681,7 +682,9 @@ fun PocketGolf(a: MainActivity) {
         if (mode == Panel.PAUSE) Settings(a)
         if (mode == Panel.BAG) Bag(a,r)
         if (mode == Panel.GUIDE) Atlas(a,r)
-        if (mode == Panel.WALLET) StepBalance(a,if(walk && route.isNotEmpty()) (required-current.credit).coerceAtLeast(0) else 0)
+        if (mode == Panel.TRANSFER) r.teeWalk()?.let { TeeTransfer(a,r,it) }
+        if (mode == Panel.WALLET) StepBalance(a,r.teeWalk()?.steps ?:
+            if(walk && route.isNotEmpty()) (required-current.credit).coerceAtLeast(0) else 0)
         if (mode == Panel.REVIEW) Review(a,a.review!!)
     }
 }

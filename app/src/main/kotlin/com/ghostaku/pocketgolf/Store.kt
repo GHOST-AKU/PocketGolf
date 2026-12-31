@@ -143,6 +143,33 @@ abstract class RoundDao {
         return true
     }
 
+    // A transfer belongs to stroke zero at the destination tee. The old
+    // hole token and the displayed quote must still match at commit time.
+    @Transaction
+    open suspend fun transfer(id:Long,shot:Int,quote:Int,assisted:Boolean=false,
+                              clock:JournalClock=localClock):Save? {
+        val save=read() ?: return null
+        val r=save.round
+        if(r.id!=id || r.shots!=shot) return null
+        val path=r.teeWalk() ?: return null
+        if(quote!=path.steps || quote<=0) return null
+        val account=wallet() ?: StepWallet()
+        val debit=if(assisted) 0 else quote
+        if(debit>account.available) return null
+        val now=clock.millis()
+        val next=r.next(maxOf(now,id+1)).let {
+            it.copy(previousSteps=it.previousSteps+debit,previousAid=it.previousAid || assisted)
+        }
+        if(debit>0) putWallet(account.copy(used=account.used+debit))
+        addWalk(WalkLog(clock.id(),save.roundId,null,next.holeIndex,next.id,0,now,
+            account.available,account.lastSource,quote,endedMs=now,endBalance=account.available-debit,
+            debit=debit,source=if(assisted) "" else account.lastSource,
+            method=if(assisted) "ASSIST" else "WALLET"))
+        val arrived=save.copy(round=next)
+        write(arrived)
+        return arrived
+    }
+
     @Transaction
     open suspend fun advance(id:Long,shot:Int,clock:JournalClock=localClock) {
         val save=read() ?: return
@@ -150,7 +177,10 @@ abstract class RoundDao {
         if(r.id!=id || r.shots!=shot) return
         val next=when(r.stage) {
             Stage.ARRIVED -> r.copy(stage=Stage.PLAY)
-            Stage.WON -> r.next(maxOf(clock.millis(),id+1))
+            Stage.WON -> {
+                if(r.holeIndex!=Bay.holes.lastIndex) return
+                r.next(maxOf(clock.millis(),id+1))
+            }
             else -> return
         }
         if(r.stage==Stage.WON && r.holeIndex==Bay.holes.lastIndex) start(next,clock)

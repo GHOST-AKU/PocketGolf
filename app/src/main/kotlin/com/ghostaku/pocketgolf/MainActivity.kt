@@ -13,7 +13,7 @@ import golf.*
 import kotlinx.coroutines.*
 import kotlin.math.hypot
 
-enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW, WALLET }
+enum class Panel { MAP, SAFETY, SENSOR, TOUCH, FLIGHT, PAUSE, BAG, GUIDE, REVIEW, WALLET, TRANSFER }
 data class Flight(val from: Round, val shot: Shot) {
     val path=shot.path
     val touchdown=if(shot.club==Club.PUTTER) 0 else (1..path.lastIndex).firstOrNull { path[it].z<=0 } ?: path.lastIndex
@@ -41,7 +41,13 @@ class MainActivity : ComponentActivity() {
     internal val health get()=steps.state
     var spending by mutableStateOf(false)
         private set
-    fun showWallet() { panel=Panel.WALLET; syncHealth() }
+    private var returnToRoute=false
+    fun showWallet() {
+        if(spending) return
+        returnToRoute=panel==Panel.TRANSFER
+        panel=Panel.WALLET
+        syncHealth()
+    }
     val prefs by lazy { Options(this) }
     var round by mutableStateOf<Round?>(null)
         private set
@@ -175,6 +181,28 @@ class MainActivity : ComponentActivity() {
 
     fun privacy() = startActivity(Intent(this,HealthPrivacyActivity::class.java))
 
+    fun crossToTee(route:TeeWalk,assisted:Boolean) {
+        val r=round ?: return
+        if(panel!=Panel.TRANSFER || spending || r.teeWalk()!==route) return
+        spending=true
+        hint=""
+        lifecycleScope.launch {
+            try {
+                val result=store.transfer(r.id,r.shots,route.steps,assisted)
+                if(result==null) {
+                    hint="未扣步，请确认余额后重试"
+                    return@launch
+                }
+                official=result
+                panel=Panel.MAP
+                loadRound(result.round)
+                if(active) Feedback.arrive(this@MainActivity)
+            } catch(e:CancellationException) { throw e }
+              catch(_:Exception) { hint="无法保存行程，请稍后重试" }
+            finally { spending=false }
+        }
+    }
+
     fun travel()=arrive(false)
     fun assist()=arrive(true)
     private fun arrive(assisted:Boolean) {
@@ -213,6 +241,10 @@ class MainActivity : ComponentActivity() {
                 Stage.ARRIVED, Stage.WON -> if(single) {
                     if(r.stage==Stage.WON) startSingle(r.holeIndex)
                     else round=r.copy(stage=Stage.PLAY)
+                } else if(r.teeWalk()!=null) {
+                    hint=""
+                    panel=Panel.TRANSFER
+                    syncHealth()
                 } else lifecycleScope.launch {
                     store.advance(r.id,r.shots)
                     aim = 0.0
@@ -224,7 +256,12 @@ class MainActivity : ComponentActivity() {
     }
 
     fun cancel() {
-        if(panel==Panel.FLIGHT) return
+        if(panel==Panel.FLIGHT || panel==Panel.TRANSFER && spending) return
+        if(panel==Panel.WALLET && returnToRoute && round?.teeWalk()!=null) {
+            returnToRoute=false
+            panel=Panel.TRANSFER
+            return
+        }
         practiceFlight?.cancel()
         practiceFlight=null
         gate?.cancel()

@@ -1,10 +1,16 @@
 # Pocket Golf
 
-Pocket Golf 0.10.4 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
+Pocket Golf 0.10.5 使用 Android 原生渲染。潮汐湾有 18 洞，共 6205 米，标准杆 72 杆。中文竖屏，支持 Android 8.0 及以上。打球本身可离线运行，无需登录、定位或 Google 服务。
 
 3D 视图使用 OpenGL ES 3.0，按当前球洞生成地形、建筑、树林与地表纹理。APK 无需携带 Godot 引擎和整套预生成场景。俯视图、文字和球仍以屏幕原始分辨率绘制。
 
-Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。同包名、同签名的 0.8、0.10.1、0.10.2 和 0.10.3 可直接覆盖升级。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+Android 桌面名称固定为 Pocket Golf，包名恢复为 `com.ghostaku.pocketgolf`。同包名、同签名的 0.8、0.10.1、0.10.2、0.10.3 和 0.10.4 可直接覆盖升级。独立地图测试包 `com.ghostaku.pocketgolf.maps` 可以保留，两者的局面和步数钱包互不相通。原型见 [v0.8-prototype](https://github.com/GHOST-AKU/PocketGolf/tree/v0.8-prototype)，上个稳定快照见 [v0.10.0](https://github.com/GHOST-AKU/PocketGolf/tree/v0.10.0)。其他运动数据平台见 [Issue #7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。
+
+## 从果岭走到下一洞
+
+正式局有 17 段转场，按当前全场图合计约 3.99 公里，分段结算共 6145 步。进洞后点「查看转场路线」，在全场图上查看从杯口到下一座发球台的距离、步数和抵达后余额。第 6 洞从栈桥离岛需要 507 步。第 9 洞途经会所，需要 791 步。转场和去球位共用同一个钱包，每步折合 0.65 米，每段向上取整。球场标注的 6205 米是各洞长度之和，未计转场和球路绕行。
+
+点「使用 … 步」才会扣款并进入下一洞。余额不足可以暂时离开或选择辅助移动。辅助移动记入本轮辅助标记，扣步为零。浏览地图、试挥、单洞练习和完成第 18 洞后重开都不扣转场步数。
 
 ## 地图剖面和水岸
 
@@ -100,6 +106,6 @@ ffmpeg -framerate 25 -i "$GOLF_CUP_FRAMES/%04d.jpg" -c:v libx264 -pix_fmt yuv420
 
 - 正式局跨 18 洞共用一个球局编号，计分、步行和扣步在本机事务中关联。暂停和保存退出可恢复。完成第 18 洞后再点白球进入新一轮。暂停页二次确认「重新开局」才会放弃本轮，余额仍保留。单洞练习和原地试挥不记入正式成绩。
 - 升级旧存档时保留原比分，历史杆数没有逐杆明细的部分不补造。详见[存档与击球记录](docs/ROUND-JOURNAL.zh-CN.md)。
-- 点右上角步数。Health Connect 可汇总今日步数。没有 GMS 可选「手机计步器」，从首次读数后按差额记账，不能补领此前步数。只在前台读取，余额跨天、跨局保留。没有授权时也可选「辅助移动」。查看[来源与权限说明](docs/STEP-SOURCES.zh-CN.md)了解厂商渠道与 Swift 接入状态。
+- 点右上角步数，在余额上方选来源。Health Connect 可汇总今日步数。没有 GMS 可选「手机计步器」，从首次读数后按差额记账，不能补领此前步数。只在前台读取，余额跨天、跨局保留。没有授权时也可选「辅助移动」。查看[来源与权限说明](docs/STEP-SOURCES.zh-CN.md)了解厂商渠道与 Swift 接入状态。
 - 风为每洞固定值。地形、碰撞与物理系数是游戏模型。慢推保留轻微方向修正，球心进入杯口才会落杯。合成测试无法验证具体手机的运动传感器、实际帧率和健康步数服务。
 - 真机测试可参考 [地图检查](docs/MAPS-0.9.zh-CN.md) 和 [挥杆测试手册](docs/DEVICE_TEST.zh-CN.md)。调试版长按左上角标志可查看采样信息。

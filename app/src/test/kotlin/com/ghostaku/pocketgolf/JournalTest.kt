@@ -68,7 +68,15 @@ class JournalTest {
             assertNotEquals(first.id,event.id)
             val won=dao.record(event,clock)
             assertEquals(index+2,dao.shot(event.id)!!.sequence)
+            val route=won.round.teeWalk()
             dao.advance(won.round.id,won.round.shots,clock)
+            if(index<Bay.holes.lastIndex) {
+                assertEquals(won,dao.read())
+                val price=requireNotNull(route).steps
+                val next=dao.transfer(won.round.id,won.round.shots,price,true,clock)!!
+                assertTrue(next.round.previousAid)
+                assertEquals(0,dao.walk(next.roundId,next.round.id,0)!!.debit)
+            } else assertNull(route)
             save=dao.openRound(clock)
         }
         assertEquals("COMPLETED",dao.journal(a.roundId)!!.status)
@@ -77,6 +85,27 @@ class JournalTest {
         val next=dao.restart(save,clock)!!
         assertNotEquals(save.roundId,next.roundId)
         assertEquals("ABANDONED",dao.journal(save.roundId)!!.status)
+    }
+
+    @Test fun transferChargesOnceAndKeepsTheHoleScore()=local { dao ->
+        val a=dao.openRound(clock)
+        val event=StrokeGate(a,clock).confirm(outcome(a.round,win=true),0.0)!!
+        val won=dao.record(event,clock).round
+        val cost=won.teeWalk()!!.steps
+        assertTrue(cost>0)
+        assertNull(dao.transfer(won.id,won.shots,cost,false,clock))
+        assertEquals(won,dao.openRound(clock).round)
+        dao.syncSteps(1,10,20,10000)
+        assertNull(dao.transfer(won.id,won.shots,cost-1,false,clock))
+        val next=dao.transfer(won.id,won.shots,cost,false,clock)!!
+        assertEquals(1,next.round.holeIndex)
+        assertEquals(0,next.round.steps)
+        assertEquals(won.steps+cost,next.round.previousSteps)
+        assertEquals(won.scores(),next.round.scores().dropLast(1))
+        assertEquals(cost,dao.walk(a.roundId,next.round.id,0)!!.debit)
+        assertNull(dao.transfer(won.id,won.shots,cost,false,clock))
+        assertEquals(10000L-cost,dao.wallet()!!.available)
+        assertEquals(next,dao.openRound(clock))
     }
 
     @Test fun debitAndLateCallbacks()=local { dao ->

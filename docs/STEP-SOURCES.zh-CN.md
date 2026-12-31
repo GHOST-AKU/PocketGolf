@@ -1,6 +1,6 @@
 # 运动步数接入与使用边界
 
-对应 [#7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。本页记录 0.10.3 的实现和平台条件。没有进行设备、账号或商店验收。
+对应 [#7](https://github.com/GHOST-AKU/PocketGolf/issues/7)。本页记录 Android 0.10.5 的实现和平台条件。没有进行设备、账号或商店验收。
 
 ## 在这一版里
 
@@ -30,6 +30,20 @@ Android 通用包保留 Health Connect，增加无需 GMS 的手机计步器。�
 
 * 小米使用 `-PstepPartner=xiaomi -PstepPartnerAppId=<XMS应用ID> -PmiHealthAar=<官方SDK绝对路径>`。按[接口定义](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2330)调用 readTodaySummation，读取[汇总步数](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2331)。仅该构建从 AAR 解析公开类型名。授权回调与数值访问器仍须按获批 SDK 版本确认。
 * 华为使用 `-PstepPartner=huawei -PstepPartnerAppId=<华为应用ID>`。只向该构建添加 [HMS 依赖](https://developer.huawei.com/consumer/cn/doc/HMSCore-Guides/integrating-sdk-0000001050069724)。通过[平台授权](https://developer.huawei.com/consumer/en/doc/hmscore-guides/add-permissions-0000001050069726)后查询今日汇总。
+
+## 小米运动健康申请准备
+
+通用包的「手机计步器」来自 Android 系统，不需要小米开发者账号。它不能追溯首次读数之前的步数。要做到玩家午后首次打开游戏就能读取当天早上的记录，需要能返回日汇总的来源，且该来源必须已经记录或同步了这些步数。
+
+优先考虑[端侧 SDK](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2332)。目前没有可用于此包的已获批 App ID 和正式 SDK。公开文档没有确认个人开发者或此类游戏一定能获得授权。申请前向小米确认主体资格、游戏用途、支持机型和正式发布条件。
+
+1. 在小米开发者平台注册 Android 应用 Pocket Golf，包名为 `com.ghostaku.pocketgolf`。先申请小米账号服务，再申请小米运动健康服务。登记 XMS App ID 及实际安装包的签名证书指纹，测试和正式签名分别登记。
+2. 仅申请[读步数](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2330) `HEALTHKIT_STEPS_READ`，对应 `com.xiaomi.steps.delta.read`。准备授权页、游戏步数页、消耗确认页、停止同步入口和隐私说明。以下文案可作申请用途说明。
+
+   > 用户可主动选择将本人今日步数用于单人高尔夫游戏中的虚拟步行。在应用前台按需读取今日步数汇总，将新增步数记入本机余额。用户确认后才消耗余额，前往球位或下一洞发球台。余额可跨天使用，无现金价值，不参与广告、交易或排名。仅在本机保存步数汇总、同步状态、余额与游戏行程，不上传原始运动记录。玩家可以停止同步、撤销授权，或使用无授权的辅助移动。
+
+3. 获取官方 SDK 后核对应用授权回调、混淆配置和 `readTodaySummation` 返回的[累计步数字段](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2331)。当前客户端指南要求中国大陆、HyperOS 4.0 及以上，设备具备 `com.xiaomi.healthkit`，实际以系统开放范围为准。玩家须登录小米账号、同意小米运动健康隐私协议，再授权本应用读取步数。
+4. [服务端方案](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2333) 也要求开通服务和审批权限。线上读步数 scope_id 为 `200016`。按[接入 FAQ](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2381)，首次接入 OAuth 细粒度授权时，测试阶段仅白名单账号可授权，读取历史数据还需单独的历史权限。这些条件针对 OAuth，不能直接套到端侧当日汇总。该路径需要管理令牌、云同步和服务端数据，不在通用包中使用。
 
 ## iPhone
 
