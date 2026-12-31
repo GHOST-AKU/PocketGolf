@@ -63,13 +63,13 @@ class CameraPickerTest:CanvasTest() {
                 startSingle(5)
                 advance(500)
                 val saved=round
-                tap(.312f,.88f)
+                tap(.658f,.87f)
                 capture("camera-picker")
-                tap(.432f,.66f)
+                tap(.326f,.425f)
                 assertEquals(CameraMode.CHASE,Options(this).camera())
                 repeat(24) { advance(34) }
-                tap(.312f,.88f)
-                tap(.49f,.849f)
+                tap(.658f,.87f)
+                tap(.326f,.888f)
                 assertEquals(CameraMode.TOP,Options(this).camera())
                 assertEquals(saved,round)
                 assertEquals(0.0,aim,0.0)
@@ -122,7 +122,7 @@ class MapViewTest:CanvasTest() {
                 advance(800)
                 capture("isle-2d")
                 val plan=sample()
-                tap(.684f,.87f)
+                tap(.658f,.725f)
                 repeat(8) { advance(34) }
                 capture("isle-between")
                 repeat(16) { advance(34) }
@@ -140,7 +140,7 @@ class MapViewTest:CanvasTest() {
                 assertEquals(Panel.MAP,panel)
                 assertEquals(0.0,aim,0.0)
                 assertEquals(0,round!!.shots)
-                tap(.684f,.87f)
+                tap(.658f,.725f)
                 repeat(23) { advance(34) }
                 tap(.738f)
                 assertEquals(Panel.TOUCH,panel)
@@ -162,7 +162,7 @@ class MapViewTest:CanvasTest() {
                 guide()
                 advance(400)
                 capture("isle-atlas")
-                tap(.72f)
+                tap(.94f,.22f)
                 advance(400)
                 capture("isle-guide")
                 tap(.414f)
@@ -226,9 +226,9 @@ class MapPreviewTest:CanvasTest() {
                     advance(500)
                     record(24)
                     if(showAngles) {
-                        tap(.684f,.87f)
+                        tap(.658f,.725f)
                         record(38)
-                        tap(.684f,.87f)
+                        tap(.658f,.725f)
                         record(24)
                     }
                     tap(.738f)
@@ -251,7 +251,7 @@ class MapPreviewTest:CanvasTest() {
                 startSingle(16)
                 advance(500)
                 record(24)
-                tap(.684f,.87f)
+                tap(.658f,.725f)
                 record(60)
                 b.recycle()
             }

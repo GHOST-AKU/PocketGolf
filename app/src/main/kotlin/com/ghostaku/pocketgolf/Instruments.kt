@@ -151,7 +151,8 @@ internal fun Canvas.course(
     terrain: Terrain, w: Float, h: Float, r: Round, aim: Float, pulse: Float,
     flight: Flight?, t: Float, progress: Float, arrival: Float, forecast: Shot? = null, route: List<V> = emptyList(),
     tilt:Float=0f, autoTilt:Boolean=true, orbit:Orbit=Orbit(), gpu:CourseLink?=null,
-    cameraMode:CameraMode=CameraMode.AUTO, density:Float=1f
+    cameraMode:CameraMode=CameraMode.AUTO, density:Float=1f,
+    change:CameraChange?=null, transition:Float=1f
 ) {
     val hole=r.hole()
     val walk=r.stage==Stage.WALK || r.stage==Stage.ARRIVED
@@ -225,7 +226,7 @@ internal fun Canvas.course(
     // build a second copy of the mesh while the first upload is in progress.
     val loading=gpu?.loading==true
     if(loading) gpu?.display(plan,w,h)
-    val bank=if(cameraMode!=CameraMode.TOP && !loading && autoTilt && flight!=null) flight.bank(frame) else 0f
+    val bank=if(cameraMode!=CameraMode.TOP && !loading && autoTilt && flight!=null) flight.bank(frame,cameraMode==CameraMode.CHASE) else 0f
     val collision=if(bank>0 && flight!=null) bank*flight.impactFocus(frame) else 0f
     val manual=when {
         walk || loading || cameraMode==CameraMode.TOP -> 0f
@@ -234,7 +235,9 @@ internal fun Canvas.course(
         flight.touchdown<2 -> tilt*ease(1f-t*4)
         else -> tilt*(1-bank)*ease(1f-t*3)
     }
-    val camera=cameraMode.view(plan,hole,orbit,manual,flight,frame,ballPosition,bank,w,h)
+    val goal=cameraMode.view(plan,hole,orbit,manual,flight,frame,ballPosition,bank,w,h)
+    val tracking=if(transition<1 && bank>0 && ballPosition!=null) hole.world(ballPosition) else null
+    val camera=change?.resolve(goal,transition,tracking,w,h) ?: goal
     val slant=camera.pitch.toFloat()
     val useGL=slant>0f && gpu?.display(camera,w,h)==true
     val length=camera.scale

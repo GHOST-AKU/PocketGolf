@@ -49,6 +49,7 @@ private class Framing(route:TeeWalk,w:Float,h:Float,density:Float) {
 
 @Composable
 internal fun TeeTransfer(a:MainActivity,r:Round,route:TeeWalk) {
+    val art=rememberBayArt()
     val balance=a.wallet.available
     val ready=balance>=route.steps
     val hole=Bay.holes[route.to]
@@ -86,10 +87,10 @@ internal fun TeeTransfer(a:MainActivity,r:Round,route:TeeWalk) {
                     val c=graphics.nativeCanvas
                     c.withSave {
                         clipRect(0f,0f,w,h)
-                        drawColor(0xff167bff.toInt())
+                        drawColor(OCEAN.toInt())
                         translate(view.x,view.y)
                         scale(view.zoom,view.zoom)
-                        drawAtlas(route.to,r,detail=true)
+                        art?.draw(this,route.to,r)
                     }
                     c.drawPath(view.path,Paint(view.line).apply { color=WHITE.toInt(); strokeWidth=7f*density })
                     c.drawPath(view.path,view.line)

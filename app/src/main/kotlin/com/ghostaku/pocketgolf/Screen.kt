@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.*
 import golf.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import java.util.Locale
 import kotlin.math.*
 
@@ -163,15 +164,23 @@ private fun Settings(a: MainActivity) {
 
 @Composable
 private fun BoxScope.ScoreLine(h: Dp, number: String, unit: String, title: String, subtitle: String, elevation:String?=null) {
-    val size = when { number.length>=5 -> 60; h < 680.dp -> 63; h < 760.dp -> 76; else -> 88 }
-    val y = if (h < 720.dp) -h*0.328f else -h*0.342f
-    Row(Modifier.align(Alignment.Center).offset(y=y).fillMaxWidth().padding(start=21.dp,end=24.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-        Readout(number,unit,size)
-        Column(horizontalAlignment=Alignment.End) {
-            Label(title,16,Primary,-0.4f,FontWeight.Bold)
-            Label(subtitle,14,Muted,0f,FontWeight.Medium)
-            if(elevation!=null) Label(elevation,13,Accent)
+    // Let the insets and the width of the digits set the baseline. The
+    // distance and the hole facts share the band above the curved map.
+    BoxWithConstraints(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(h*.242f)
+        .statusBarsPadding().padding(top=54.dp,start=20.dp,end=20.dp)) {
+        val fontScale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val digits=number.sumOf { if(it=='.') .26 else .55 }.toFloat().coerceAtLeast(1.5f)
+        val room=(maxWidth.value-149f*fontScale).coerceAtLeast(72f)
+        val size=min(min(maxHeight.value*.84f,room/digits)/fontScale,90f).toInt().coerceAtLeast(26)
+        val showGrade=maxHeight>=57.dp
+        Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.SpaceBetween,
+            verticalAlignment=Alignment.CenterVertically) {
+            Readout(number,unit,size)
+            Column(horizontalAlignment=Alignment.End) {
+                Label(title,16,Primary,-.4f,FontWeight.Bold)
+                Label(subtitle,14,Muted,weight=FontWeight.Medium)
+                if(elevation!=null && showGrade) Label(elevation,13,Accent)
+            }
         }
     }
 }
@@ -254,38 +263,48 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             a.club==Club.PUTTER -> "点白球轻推  ·  小幅后摆"
             else -> "轻触白球准备"
         }
-        CenterAt(h*0.35f) {
-            if (offer && a.hint.isBlank()) Label(message,19,Accent,weight=FontWeight.Bold,modifier=Modifier.clickable { a.choose(suggested) })
-            else Label(message,19,if (forecast?.lie?.penalty==true || !forecast?.impacts.isNullOrEmpty()) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
+        val compact=h*.20f-WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()<112.dp
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal=17.dp,vertical=if(compact) 0.dp else 4.dp),
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            if (offer && a.hint.isBlank()) Label(message,if(compact) 16 else 19,Accent,weight=FontWeight.Bold,modifier=Modifier.clickable { a.choose(suggested) })
+            else Label(message,if(compact) 16 else 19,if (forecast?.lie?.penalty==true || !forecast?.impacts.isNullOrEmpty()) Color(0xffb52e13) else Primary,-.5f,FontWeight.Bold)
             Spacer(Modifier.height(3.dp))
             val preview = forecast?.let { fmt("%.0f%% · %.1f m · %s",a.club.reference*100,it.distance(),it.lie.label) }.orEmpty()
             Label(if(angled) "横拖旋转  ·  双指缩放  ·  拖动白球瞄准"
                 else if (r.shots==0 && a.aim==0.0 && r.holeIndex==0 && !a.practice)
                 (if (a.touch) "触控" else "体感")+"   ·   左右滑动瞄准   ·   点球杆选杆"
                 else "${direction(r)}    /    $preview",13,Muted)
-        }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().fillMaxWidth().padding(horizontal=24.dp,vertical=3.dp),
-            horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            Row(Modifier.height(48.dp).clickable { a.bag() },verticalAlignment=Alignment.CenterVertically) {
-                Canvas(Modifier.size(23.dp)) {
-                    drawIntoCanvas {
-                        val c = it.nativeCanvas
-                        c.withScale(size.width/24,size.width/24) {
-                            c.drawLine(21f,2f,11f,18f,paint(INK,1.8f))
-                            c.drawPath(path("M2 16 Q3 14 6 15 L14 18 L12 22 L4 22 Q1 21 2 16Z"),paint(INK))
+            Spacer(Modifier.height(if(compact) 0.dp else if(h>780.dp) 14.dp else 4.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Primary.copy(alpha=.09f)))
+            Row(Modifier.fillMaxWidth().height(if(compact) 44.dp else 52.dp),horizontalArrangement=Arrangement.SpaceBetween,
+                verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.height(44.dp).clickable { a.bag() },verticalAlignment=Alignment.CenterVertically) {
+                    Canvas(Modifier.size(23.dp)) {
+                        drawIntoCanvas {
+                            val c = it.nativeCanvas
+                            c.withScale(size.width/24,size.width/24) {
+                                c.drawLine(21f,2f,11f,18f,paint(INK,1.8f))
+                                c.drawPath(path("M2 16 Q3 14 6 15 L14 18 L12 22 L4 22 Q1 21 2 16Z"),paint(INK))
+                            }
                         }
                     }
+                    Spacer(Modifier.width(7.dp))
+                    Label(a.club.label+"  ⌃",15,Accent,weight=FontWeight.Bold)
                 }
-                Spacer(Modifier.width(7.dp))
-                Label(a.club.label+"  ⌃",15,Accent,weight=FontWeight.Bold)
+                Action("挥杆教学",a::showGrip,Primary,14)
+                Box(Modifier.background(if(a.practice) Accent else Color(0xffe4ebff),CircleShape)
+                    .clickable(role=Role.Button) { a.rehearse(!a.practice) }.padding(14.dp,10.dp)) {
+                    Label(if(a.practice) "结束试挥" else "试挥",14,if(a.practice) Color.White else Accent,
+                        weight=FontWeight.Bold)
+                }
             }
-            Action("挥杆教学",a::showGrip,Primary,14)
-            Action(if (a.practice) "结束试挥" else "试挥 · 不计杆",{ a.rehearse(!a.practice) },Accent,14)
         }
     } else if (walk) {
         val enough=price<=available
         val ready=a.health==HealthState.READY || a.health==HealthState.ZERO || a.health==HealthState.BASELINE
-        CenterAt(h*0.348f) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal=10.dp,vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Label(when {
                 enough -> fmt("可用 %,d 步    /    抵达后剩 %,d 步",available,available-price)
                 ready -> fmt("可用 %,d 步    ·    还差 %,d 步",available,price-available)
@@ -293,13 +312,13 @@ private fun BoxScope.PlayLabels(a: MainActivity,r: Round,h: Dp,walk: Boolean,for
             },17,Primary,-.4f,FontWeight.Bold)
             Label(if (enough) "按球道路线扣步  ·  每步 0.65 米"
                 else if(ready) "可以关闭游戏，走够后再回来" else "点右上角查看健康连接和余额",13,Muted)
-        }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=5.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            if(enough) Action(if(a.spending) "前往球位…" else "用 $price 步前往  →",a::travel,Accent,17)
-            else if (ready) Action("刷新步数",a::syncHealth)
-            else Action("查看步数",a::showWallet)
-            Action("辅助移动 · 不计步",a::assist,Muted,13)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                if(enough) Action(if(a.spending) "前往球位…" else "用 $price 步前往  →",a::travel,Accent,17)
+                else if (ready) Action("刷新步数",a::syncHealth)
+                else Action("查看步数",a::showWallet)
+                Action("辅助移动 · 不计步",a::assist,Muted,13)
+            }
         }
     }
 }
@@ -506,7 +525,17 @@ fun PocketGolf(a: MainActivity) {
     val route=routeState.value.orEmpty()
     var angled by remember(current.id,current.shots) { mutableStateOf(false) }
     var camera by remember { mutableStateOf(a.prefs.camera()) }
+    val change=remember(current.id,current.shots) { CameraChange() }
+    var cut by remember(change) { mutableIntStateOf(0) }
+    val transition=remember(change,cut) { Animatable(if(cut==0 || a.reduced) 1f else 0f) }
+    LaunchedEffect(transition) {
+        if(transition.value<1f) transition.animateTo(1f,tween(380,easing=FastOutSlowInEasing))
+    }
     fun selectCamera(next:CameraMode) {
+        if(next!=camera && (angled || flight!=null) && !a.reduced) {
+            change.begin()
+            cut++
+        }
         camera=next
         a.prefs.camera(next)
     }
@@ -606,10 +635,16 @@ fun PocketGolf(a: MainActivity) {
         val h = maxHeight
         // A new hole opens as a vector plan. Start the dedicated GL worker
         // only on a 3D request or while arming an aerial shot, then reuse it.
-        var warmed by remember(r.holeIndex,camera==CameraMode.TOP) { mutableStateOf(false) }
+        var warmed by remember(r.holeIndex) { mutableStateOf(false) }
         val wants3D=camera!=CameraMode.TOP && (angled ||
             (!a.reduced && club!=Club.PUTTER && (motion || flight!=null)))
         if(wants3D && !warmed) SideEffect { warmed=true }
+        LaunchedEffect(camera,transition) {
+            if(camera==CameraMode.TOP) {
+                snapshotFlow { transition.value }.first { it>=1f }
+                warmed=false
+            }
+        }
         val surface=if(wants3D || warmed) courseSurface(r.hole(),playfield=true) else null
         val tilt=animateFloatAsState(if(angled && surface?.loading!=true) 1f else 0f,
             tween(if(a.reduced) 0 else 680,easing=FastOutSlowInEasing),label="course tilt")
@@ -630,7 +665,7 @@ fun PocketGolf(a: MainActivity) {
                         if (!a.reduced && arrival.value<1f) c.burst(w,height,arrival.value,r.shots<r.hole().par)
                     } else if (terrain!=null && lens < 1f && (!done || arrival.value < 1f)) {
                         c.course(terrain,w,height,current,Math.toDegrees(a.aim).toFloat(),pulse.value,
-                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface,camera,scale)
+                            flight,t.value,progress.value,arrival.value,forecast,route,tilt.value,!a.reduced,orbit,surface,camera,scale,change,transition.value)
                     }
                     if (lens > 0f && !done) {
                         // Grow the dial out of the tee. On impact it shrinks back into the ball.
@@ -665,13 +700,8 @@ fun PocketGolf(a: MainActivity) {
             walk && route.isEmpty() -> CenterAt(h*.35f) { Label("正在规划步行路线",17) }
             else -> PlayLabels(a,current,h,walk,forecast,angled,(required-current.credit).coerceAtLeast(0))
         }
-        if(mode==Panel.MAP && r.stage==Stage.PLAY) {
-            ViewSwitch(angled,Modifier.align(Alignment.CenterEnd).offset(x=(-18).dp,y=h*.184f)) {
-                setAngle(!angled)
-            }
-        }
         if((mode==Panel.MAP && r.stage==Stage.PLAY) || mode==Panel.FLIGHT) {
-            CameraSelector(camera,h) { next ->
+            CameraShelf(camera,h,mode==Panel.MAP,angled,{ setAngle(!angled) }) { next ->
                 selectCamera(next)
                 orbit=Orbit()
                 if(mode==Panel.MAP) setAngle(next!=CameraMode.TOP)
@@ -686,40 +716,5 @@ fun PocketGolf(a: MainActivity) {
         if (mode == Panel.WALLET) StepBalance(a,r.teeWalk()?.steps ?:
             if(walk && route.isNotEmpty()) (required-current.credit).coerceAtLeast(0) else 0)
         if (mode == Panel.REVIEW) Review(a,a.review!!)
-    }
-}
-
-@Composable
-private fun BoxScope.CameraSelector(current:CameraMode,h:Dp,select:(CameraMode)->Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    if(expanded) {
-        BackHandler { expanded=false }
-        Box(Modifier.fillMaxSize().clickable(
-            interactionSource=remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-            indication=null,onClickLabel="关闭镜头选择") { expanded=false })
-    }
-    Column(Modifier.align(Alignment.TopEnd).offset(x=(-16).dp,y=h*.285f),
-        horizontalAlignment=Alignment.End) {
-        Box(Modifier.heightIn(min=48.dp).semantics { contentDescription="选择镜头，当前"+current.label }
-            .clickable(role=Role.Button) { expanded=!expanded },contentAlignment=Alignment.Center) {
-            Label(current.label+if(expanded) "  ⌃" else "  ⌄",14,Primary,weight=FontWeight.SemiBold,
-                modifier=Modifier.background(Paper.copy(alpha=.92f),CircleShape).padding(14.dp,7.dp))
-        }
-        if(expanded) {
-            Column(Modifier.background(Paper,androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(6.dp)) {
-                for(pair in CameraMode.entries.chunked(2)) Row {
-                    for(choice in pair) {
-                        val selected=choice==current
-                        Box(Modifier.size(78.dp,48.dp)
-                            .background(if(selected) Accent else Paper,CircleShape)
-                            .semantics { this.selected=selected }
-                            .clickable(role=Role.RadioButton) { expanded=false; select(choice) },
-                            contentAlignment=Alignment.Center) {
-                            Label(choice.label,15,if(selected) Color.White else Primary)
-                        }
-                    }
-                }
-            }
-        }
     }
 }

@@ -35,12 +35,12 @@ internal fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
 
 // Camera choreography uses the existing replay clock. Zero-height putts stay
 // overhead. The final segment hands framing back to the cup or walking camera.
-internal fun Flight.bank(frame:Float):Float {
+internal fun Flight.bank(frame:Float,drone:Boolean=false):Float {
     if(touchdown<2) return 0f
     val end=min(path.lastIndex,if(feature) approach else path.lastIndex)
     if(end<2) return 0f
-    val takeoff=min(end*.34f,touchdown*.42f)
-    val settle=min(end*.36f,max(end*.22f,(end-touchdown).toFloat()))
+    val takeoff=if(drone) min(end*.19f,54f) else min(end*.34f,touchdown*.42f)
+    val settle=if(drone) min(end*.27f,max(end*.15f,(end-touchdown).toFloat())) else min(end*.36f,max(end*.22f,(end-touchdown).toFloat()))
     val rise=ease(frame/max(1f,takeoff))
     return rise*ease((end-frame)/max(1f,settle))
 }

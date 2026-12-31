@@ -18,6 +18,7 @@ data class Flight(val from: Round, val shot: Shot) {
     val path=shot.path
     val touchdown=if(shot.club==Club.PUTTER) 0 else (1..path.lastIndex).firstOrNull { path[it].z<=0 } ?: path.lastIndex
     val world=path.map { from.hole().world(it) }
+    val profileHeight=(world.maxOf { it.z }-minOf(world.first().z,world[touchdown].z)).coerceAtLeast(1.0)
     internal val direction by lazy(LazyThreadSafetyMode.NONE) { Direction(this) }
     val cup=from.hole().cup
     val closest=path.indices.minBy { (path[it]-cup).length() }
