@@ -87,6 +87,9 @@ in float depth;
 uniform highp int mode;
 uniform sampler2D turf;
 uniform vec4 sky;
+uniform vec4 axis;
+uniform vec4 eye;
+uniform float waveTime;
 uniform vec4 lens;
 out vec4 pixel;
 float noiseAt(vec2 p){
@@ -127,18 +130,37 @@ void main(){
         color=texture(turf,st).rgb;
         float footprint=max(length(dFdx(world.xy)),length(dFdy(world.xy)));
         if(rgb.r>.5){
-            // Wet vertices have independent normals. A single reflection
-            // direction follows the camera, with no coloured rings at the coast.
-            float clear=1.-smoothstep(.09,1.15,footprint);
-            float wave=sin(dot(world.xy,vec2(.31,2.7))+sin(world.x*.67)+sky.y);
-            float streak=wave+sin(dot(world.xy,vec2(-.37,4.8))+.6*wave);
-            float glint=smoothstep(1.44,1.97,streak)*clear;
-            float coast=1.-smoothstep(.0,.50,rgb.g);
-            // Use the mesh water depth near the bank. A far mip of the
-            // land atlas may include grass, but water cannot inherit a green rim.
-            vec3 shelf=mix(vec3(.04,.52,.85),vec3(.13,.89,.87),coast);
-            color=mix(color,shelf,.12+.36*coast);
-            color=mix(color,vec3(.72,.97,1.),.23*sky.w+.34*glint);
+            // Recover the ray for both perspective and orthographic cameras.
+            // Slopes disturb the reflection, never the level water mesh.
+            vec3 delta=world-eye.xyz;
+            delta.z*=eye.w;
+            vec3 V=normalize(vec3(-axis.yx*axis.w,axis.z)-lens.z*delta);
+            float fine=1.-smoothstep(.055,.52,footprint);
+            float swell=1.-smoothstep(.35,2.2,footprint);
+            vec2 p=world.xy;
+            float a=sin(dot(p,vec2(.29,1.43))+.86*waveTime);
+            float b=sin(dot(p,vec2(-.77,.61))-.63*waveTime+.52*a);
+            float c=sin(dot(p,vec2(.7,5.6))+1.72*waveTime+a+1.7*b);
+            float d=sin(dot(p,vec2(-2.1,8.3))-1.3*waveTime+1.6*b+.8*c);
+            vec2 slope=vec2(.035*a-.06*b,.09*a+.046*b)*swell+
+                       vec2(.021*c-.027*d,.063*c+.044*d)*fine;
+            vec3 N=normalize(vec3(slope,1.));
+            vec3 R=reflect(-V,N);
+            float g=1.-clamp(dot(V,N),0.,1.);
+            float fresnel=.035+.73*g*g*g;
+            vec3 skyTint=mix(vec3(.84,.98,1.),vec3(.18,.65,.94),smoothstep(.0,.78,R.z));
+            float sun=max(dot(R,vec3(-.450,.710,.541)),0.);
+            float spark=smoothstep(.982,.9997,sun);
+            float flash=smoothstep(.138,.179,slope.y-.45*slope.x);
+            // Retain the baked bed, bridge shadow and salt dividers. Mips can
+            // straddle dry grass at the waterline, so suppress only green spill.
+            float shore=1.-smoothstep(.0,.22,rgb.g);
+            float spill=smoothstep(.04,.32,color.g-color.b);
+            color=mix(color,vec3(.18,.79,.68),shore*spill);
+            color*=1.+.42*slope.y-.22*slope.x;
+            color=mix(color,skyTint,fresnel);
+            color+=vec3(1.,.98,.82)*(.78*spark*swell+.37*flash)*(.5+.5*sky.z);
+            color*=1.-.29*(1.-smoothstep(0.,.065,rgb.g));
         }else{
             vec3 N=normalize(n);
             float grade=clamp(dot(N.xy,vec2(-1.26,.84))+(N.z-1.)*1.34,-.46,.23);
@@ -146,9 +168,18 @@ void main(){
             float grain=(noiseAt(floor(world.xy*6.))-.5)*fine;
             float sand=smoothstep(.16,.87,rgb.b);
             float nap=sin(dot(world.xy,vec2(.86,.52)))*.012;
-            float flecks=mix(.052,.112,sand)*grain;
-            color*=1.+sky.z*(grade+flecks+nap*(1.-sand));
-            color.b+=max(0.,-grade)*.086;
+            // Keep the grass nap off the sand. Break up the bunker face at
+            // close range and fade grains before they alias on a long shot.
+            float flecks=.052*grain;
+            if(sand>.01){
+                float micro=1.-smoothstep(.012,.085,footprint);
+                float grit=noiseAt(floor(world.xy*24.))-.5;
+                flecks+=sand*(.088*grain+.24*grit*micro);
+                float face=clamp(length(N.xy)*1.8,0.,1.);
+                color*=1.-sky.z*sand*face*vec3(.025,.088,.17);
+            }
+            color*=1.+sky.z*(grade*(1.-.32*sand)+flecks+nap*(1.-sand));
+            color.b+=max(0.,-grade)*.086*(1.-sand);
         }
     }
     float haze=sky.z*clamp(1.-1./max(.1,1.+lens.z*depth),0.,.9);
@@ -183,6 +214,9 @@ internal class GolfGL(data:GolfData) {
     private val eye=uniform("eye")
     private val anchor=uniform("anchor")
     private val sky=uniform("sky")
+    private val waveTime=uniform("waveTime")
+    private var phase=0.0
+    private var lastFrame=0L
     private val mode=uniform("mode")
     private val batches=data.batches.map(::Draw)
     private val transientBuffers=intArrayOf(GL_DEPTH)
@@ -335,6 +369,13 @@ internal class GolfGL(data:GolfData) {
         glUniform4f(eye,cam.eye.x.toFloat(),cam.eye.y.toFloat(),cam.eye.z.toFloat(),cam.relief.toFloat())
         glUniform2f(anchor,2*cam.anchorX/w-1,1-2*cam.anchorY/h)
         glUniform4f(lens,2*cam.scale/w,2*cam.scale/h,cam.convergence.toFloat(),1/1800f)
+        // Never request a frame for water. Pause across idle gaps and keep
+        // the phase continuous while flying or dragging the camera.
+        val now=android.os.SystemClock.uptimeMillis()
+        val elapsed=now-lastFrame
+        if(elapsed in 1L..120L) phase+=elapsed*.001
+        lastFrame=now
+        glUniform1f(waveTime,phase.toFloat())
         val pitch=cam.sinPitch.toFloat()
         val squared=pitch*pitch
         val horizon=1-cam.horizon/h

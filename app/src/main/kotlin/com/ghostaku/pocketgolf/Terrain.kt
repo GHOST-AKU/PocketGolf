@@ -68,7 +68,7 @@ class Terrain private constructor(private val hole:Hole) {
     private val mesh by lazy(LazyThreadSafetyMode.NONE) { ReliefMesh(hole) }
     private val color=palette(hole.site)
     private val block=CourseBlock(hole)
-    private val ink=HazardInk(hole)
+    private val ink=HazardInk(hole,sea=color.sea)
     private val worldToCanvas=Matrix()
     private val values=FloatArray(9)
     private val bounds=RectF((-block.half).toFloat(),(-block.back).toFloat(),
@@ -345,8 +345,13 @@ class Terrain private constructor(private val hole:Hole) {
                 if(diffuse) clipRect(bounds)
             } else {
                 drawColor(color.sea.toInt())
-                ink.bay(this,camera.scale,clip)
                 layers(this,coast)
+                // Paint inlet detail above the broad offshore bands, outside
+                // the headland only. The beach must not bury the waterline.
+                if(hole.site==Site.SPIT || hole.site==Site.CLIFF) withSave {
+                    clipOutPath(coast.last().shape)
+                    ink.bay(this,camera.scale,clip)
+                }
                 clipPath(coast.last().shape)
             }
             layers(this,turf)

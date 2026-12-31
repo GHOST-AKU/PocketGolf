@@ -12,7 +12,6 @@ import kotlin.math.*
 import kotlin.random.Random
 
 internal const val OCEAN=0xff049eed
-private const val LAGOON=0xff047ee2
 private const val PINE=0xff00684e
 private const val BEACH=0xffffe796
 
@@ -62,9 +61,8 @@ private class Strip(val hole:Hole,val s:Stretch) {
         val step=(1450/hole.length).roundToInt().coerceIn(3,32)
         for(i in 0 until 96 step step*2) band(i,min(96,i+step))
     }
-    val lakes=hole.lakes.map(::shape)
+    val hazards=HazardInk(hole,overview=true)
     val green=shape(hole.green)
-    val sand=hole.traps.map(::shape)
     val island=hole.island?.let { shape(it.bank) }
     val landmarks=hole.scenery.buildings.map { b ->
         val p=local(b.origin)
@@ -229,29 +227,19 @@ internal class BayArtwork {
         drawPath(art.grass,ink(if(active) BLUE else 0xff7bee49,if(active) 3.3f else 4.2f))
         drawPath(art.grass,ink(if(active) 0xffeeff56 else 0xffb5f953))
         drawPath(art.bands,ink(if(active) 0xffcefb36 else 0xff99ef4b))
-        for(lake in art.lakes) withSave {
+        art.island?.let { drawPath(it,ink(0xff63e552)) }
+        drawPath(art.green,ink(LIME))
+        withSave {
+            scale(ATLAS_SCALE,-ATLAS_SCALE)
             if(h.site==Site.SPIT || h.site==Site.CLIFF) {
-                val edge=(h.width*ATLAS_SCALE).toFloat()
-                clipRect(-edge,-s.length-edge,edge,edge)
+                val edge=h.width.toFloat()
+                clipRect(-edge,-edge,edge,h.length.toFloat()+edge)
             }
-            drawPath(lake,ink(0xff7cf2e5,2.4f))
-            drawPath(lake,ink(0xff0ccae6))
-            withSave {
-                clipPath(lake)
-                drawPath(lake,ink(LAGOON))
-                drawPath(lake,ink(0xff02b5ec,3f))
-                if(h.site==Site.SALT) for(i in -5..5) drawLine(-30f,-s.length*.5f+9*i,30f,-s.length*.5f+9*i,ink(0xafffffff,.65f))
-            }
+            art.hazards.overview(this)
         }
         h.island?.let { island ->
-            drawPath(requireNotNull(art.island),ink(0xff63e552))
             drawLine(island.approach.x.toFloat()*ATLAS_SCALE,-s.length,
                 island.landing.x.toFloat()*ATLAS_SCALE,-s.length,ink(BEACH,1.45f))
-        }
-        drawPath(art.green,ink(LIME))
-        for(trap in art.sand) {
-            drawPath(trap,ink(0xfff9bf55,.65f))
-            drawPath(trap,ink(0xffffedaa))
         }
         drawCircle(0f,-s.length,2.3f,ink(WHITE))
         drawCircle(0f,-s.length,1.4f,ink(INK))
